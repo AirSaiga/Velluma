@@ -31,6 +31,7 @@ from backend.models import (
     PlotLedger,
     WorldEvent,
     WorldEventCandidate,
+    WorldEventEdge,
     WorldLocation,
     WorldEntity,
     WorldMapLayer,
@@ -42,6 +43,12 @@ from backend.models import (
 # ============================================================
 # 子 repository
 # ============================================================
+
+# 显式 null 可清空的事件列（repo update 的 None 跳过白名单例外）。
+# 路由 model_dump(exclude_unset=True) 保证这些键只在客户端显式传 null 时出现——
+# time_precision 传 null = 清回存量默认「不指定精度」（2026-11-27，18 期 M2）。
+_EVENT_EXPLICIT_NULLABLE = {"time_precision"}
+
 
 class WorldEventRepository:
     """世界事件（事实源，append-only）。sequence_num 为全局自增序号。"""
@@ -91,8 +98,10 @@ class WorldEventRepository:
         if ev is None:
             return None
         for k, v in fields.items():
-            if v is not None:
-                setattr(ev, k, v)
+            # None=「不改」一律跳过；白名单列的显式 null 是「清空」（路由 exclude_unset 保证键语义）
+            if v is None and k not in _EVENT_EXPLICIT_NULLABLE:
+                continue
+            setattr(ev, k, v)
         await self.db.flush()
         return ev
 
@@ -101,6 +110,51 @@ class WorldEventRepository:
         if ev is None:
             return False
         await self.db.delete(ev)
+        await self.db.flush()
+        return True
+
+
+class WorldEventEdgeRepository:
+    """事件间先后约束（world_event_edges，18 期 M1）。
+
+    事件本体 world_events 仍 append-only；本表是作者可维护的约束记录——允许删除
+    （删边不删事件、不伪造 supersede）。写路径一律经 routes/world.py 规范化为
+    before 后再 create；查重与成环预检在路由层用 temporal_edges 纯函数完成。
+    """
+
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def list_by_book(self, book_id: str) -> List[WorldEventEdge]:
+        """本书名下的全部先后约束（含碰到已修订事件的——去留由事实检查与作者判断）。"""
+        result = await self.db.execute(
+            select(WorldEventEdge)
+            .where(WorldEventEdge.book_id == book_id)
+            .order_by(WorldEventEdge.created_at.asc(), WorldEventEdge.id.asc())
+        )
+        return list(result.scalars().all())
+
+    async def get(self, edge_id: str) -> Optional[WorldEventEdge]:
+        return await self.db.get(WorldEventEdge, edge_id)
+
+    async def create(
+        self, book_id: str, subject_event_id: str, object_event_id: str, kind: str = "before"
+    ) -> WorldEventEdge:
+        row = WorldEventEdge(
+            book_id=book_id,
+            subject_event_id=subject_event_id,
+            object_event_id=object_event_id,
+            kind=kind,
+        )
+        self.db.add(row)
+        await self.db.flush()
+        return row
+
+    async def delete(self, edge_id: str) -> bool:
+        row = await self.get(edge_id)
+        if row is None:
+            return False
+        await self.db.delete(row)
         await self.db.flush()
         return True
 
@@ -591,6 +645,7 @@ class WorldRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.events = WorldEventRepository(db)
+        self.event_edges = WorldEventEdgeRepository(db)
         self.locations = WorldLocationRepository(db)
         self.entities = WorldEntityRepository(db)
         self.relations = WorldRelationRepository(db)

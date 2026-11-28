@@ -15,10 +15,10 @@ World 设定层的 Pydantic schema（独立于 Canon）。
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def _norm_group_name(v: Optional[str]) -> Optional[str]:
@@ -32,6 +32,26 @@ def _norm_group_name(v: Optional[str]) -> Optional[str]:
 # ============================================================
 # WorldEvent（事件事实源，append-only）
 # ============================================================
+# 叙事时间精度（docs/next-phase/18-temporal-constraints-input.md §4.4）：
+# - exact：明确一天，time_end == time_start；
+# - interval：一段时期，time_end >= time_start；
+# - null：存量默认（不迁移、不强制改写，事实检查继续按既有可判定数值时间处理）；
+# - unknown：存量值（日期不详），本版只读——响应如实返回，Create/Update 不接受。
+WRITABLE_TIME_PRECISIONS = ("exact", "interval")
+
+
+def check_time_precision(precision: Optional[str], time_start: int, time_end: int) -> Optional[str]:
+    """按精度核对起止时间；合法返回 None，否则返回作者语言的中文说明。
+
+    校验 Create 自身与 Update 的合并值共用本函数（路由取旧事件后按合并值调用）；
+    precision 为空 / 存量 unknown 不新增约束（旧行为不变）。纯函数、零副作用。
+    """
+    if precision == "exact" and time_end != time_start:
+        return "这条事件标为「明确一天」，结束日必须与开始日相同"
+    if precision == "interval" and time_end < time_start:
+        return "这段时期的结束日不能早于开始日"
+    return None
+
 
 class WorldEventBase(BaseModel):
     event_type: str = Field(..., description="birth/move/death/battle/territory_change/found/destroy/...")
@@ -46,12 +66,29 @@ class WorldEventBase(BaseModel):
     tags: List[str] = Field(default_factory=list)
     title: str = Field("", description="用户自拟标题（空=前端回退模板标签；纯显示，不参与状态推演）")
     note: str = Field("")
+    # 响应面如实返回存量值（含 unknown——不伪造、不迁移）；写入面在 Create/Update 收窄
+    time_precision: Optional[str] = Field(
+        None,
+        description="叙事时间精度：exact=明确一天（time_end==time_start）/ interval=一段时期（time_end>=time_start）/ "
+                    "unknown=存量「日期不详」/ null=存量默认。写入只接受 null|exact|interval",
+    )
 
 
 class WorldEventCreate(WorldEventBase):
     book_id: UUID
     # 幂等重建（undo/redo 恢复路径）：指定 id 使引用该事件的边/关系不悬空
     id: Optional[UUID] = None
+    # 本版不提供 unknown 新建入口（设计 §3 非目标）：Schema 层拒绝，422
+    time_precision: Optional[Literal["exact", "interval"]] = Field(
+        None, description="exact=明确一天 / interval=一段时期 / null=不指定（旧行为）"
+    )
+
+    @model_validator(mode="after")
+    def _time_matches_precision(self):
+        problem = check_time_precision(self.time_precision, self.time_start, self.time_end)
+        if problem:
+            raise ValueError(problem)
+        return self
 
 
 class WorldEventUpdate(BaseModel):
@@ -67,6 +104,11 @@ class WorldEventUpdate(BaseModel):
     tags: Optional[List[str]] = None
     title: Optional[str] = None
     note: Optional[str] = None
+    # 部分更新：显式传 null = 清回存量默认（不指定精度）；起止与精度的合并校验在路由
+    # （请求体可能只带 precision 或只带一端日期——必须取旧事件按合并值判断）
+    time_precision: Optional[Literal["exact", "interval"]] = Field(
+        None, description="exact=明确一天 / interval=一段时期 / null=清回不指定；与起止时间的匹配按合并值在路由校验"
+    )
 
 
 class WorldEventResponse(WorldEventBase):
@@ -528,3 +570,83 @@ class WorldMapStrokeResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# ============================================================
+# 事实检查（可校验叙事事实层 MVP，docs/next-phase/17-verifiable-narrative-facts-mvp.md）
+# 只读、零 LLM、书级隔离；输入=正式事实集（已排除 superseded 与候选池）
+# ============================================================
+
+class FactCheckFinding(BaseModel):
+    """一条确定冲突。kind 是稳定机器分类（前端只按 kind 分流，不解析 message）：
+    action_after_death | temporal_time_conflict | temporal_cycle | temporal_self_loop |
+    cross_book_reference | dangling_reference。"""
+    kind: str
+    severity: str = Field("error", description="本版只有确定冲突一种档位")
+    message: str = Field(..., description="作者可直接理解的中文说明（无工程术语）")
+    event_ids: List[str] = Field(default_factory=list, description="相关正式事件 id（世界页经 WorldFocus 定位）")
+    entity_ids: List[str] = Field(default_factory=list, description="相关实体 id：显式当事人（含供回查的失效 id）+ 牵涉事件的现存人物")
+    location_ids: List[str] = Field(default_factory=list, description="相关地点 id：牵涉事件的发生地（只收本书现存对象）")
+    evidence: Dict[str, Any] = Field(default_factory=dict, description="可回查证据：来源记录、字段、冲突双方的时间等")
+
+
+class FactCheckEventRef(BaseModel):
+    """findings 引用到的事件（稳定标题 + 数值时间与精度 + 出处；缺失字段不伪造）。"""
+    id: str
+    title: str
+    event_type: str
+    time_start: int
+    time_end: int
+    time_precision: Optional[str] = None
+    chapter_ref: Optional[str] = None
+
+
+class FactCheckResponse(BaseModel):
+    """GET /books/{book_id}/world/fact-check 响应。
+
+    checked=已能下结论的核对项数；unknown_count=资料不足、本版不下结论的项数
+    （不是错误，不逐条显示）；excluded=未进入可信集的记录计数（被修订的旧事件 /
+    待确认与已否决候选 / 碰到旧事件的先后约束）。同输入同输出，零写入。
+    """
+    book_id: str
+    checked: int = 0
+    findings: List[FactCheckFinding] = Field(default_factory=list)
+    unknown_count: int = 0
+    unknown_reasons: Dict[str, int] = Field(
+        default_factory=dict,
+        description="资料不足按原因计数（稳定键，按数量降序）：death_without_subject / action_time_unknown / "
+                    "ambiguous_mention / edge_time_unknown / edge_kind_unknown / unparsable_reference",
+    )
+    excluded: Dict[str, int] = Field(default_factory=dict)
+    scope: Dict[str, int] = Field(default_factory=dict, description="本书参与检查的记录数")
+    events: List[FactCheckEventRef] = Field(default_factory=list, description="findings 引用到的事件（按时间排序，去重）")
+
+
+# ============================================================
+# 先后约束（world_event_edges 的录入与管理，docs/next-phase/18-temporal-constraints-input.md M1）
+# 事件本体 append-only 不变；时序边是作者可维护的约束记录，允许删除
+# ============================================================
+
+class WorldEventEdgeCreate(BaseModel):
+    """创建请求：两条本书正式事件 + before|after。服务端统一规范为反向 before 落库。"""
+    subject_event_id: UUID = Field(..., description="主体事件（kind 的主语：subject 在 object 之前 / 之后）")
+    object_event_id: UUID = Field(..., description="对照事件")
+    kind: Literal["before", "after"] = Field(..., description="before=在另一事件之前 / after=在另一事件之后（落库一律规范为 before）")
+
+
+class WorldEventEdgeResponse(BaseModel):
+    """一条先后约束（规范形：subject 在 object 之前；存量 after 如实返回）。"""
+    id: UUID
+    book_id: UUID
+    subject_event_id: UUID
+    object_event_id: UUID
+    kind: str = Field(..., description="before|after；M1 起新建一律 before")
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class WorldEventEdgeCreateResponse(WorldEventEdgeResponse):
+    """创建响应：重复的规范形返回既有记录且 deduplicated=true（不另造状态码、不重复写行）。"""
+    deduplicated: bool = Field(False, description="true=同样的先后要求已有记录，本次未新建")

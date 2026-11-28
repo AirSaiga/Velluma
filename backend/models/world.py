@@ -99,7 +99,15 @@ class WorldEventEdge(Base):
 
     与因果边（world_events.causes）分管不同语义不混用：时序边管折叠顺序与
     未知日期事件的定位（time_precision=unknown 的事件靠边定序）；因果边管
-    一致性检查与连锁分析。append-only，与事件同纪律。
+    一致性检查与连锁分析。
+
+    append-only 纪律的边界（2026-11-27，docs/next-phase/18-temporal-constraints-input.md §4.1）：
+    **事件本体 world_events 仍是 append-only（只 append / supersede，绝不 UPDATE/DELETE）；
+    时序边属于作者可维护的约束记录，允许删除。** 边表没有修订链也没有撤回字段，
+    机械禁止删除只会让一次误录永久形成冲突——作者经
+    `DELETE /api/books/{book_id}/world/event-edges/{edge_id}` 移除录错的约束；
+    删边不删事件、不伪造 supersede、不新增撤回列。写路径落库方向统一规范为
+    `before`（after 仅作输入与显示语义，见 services/world/temporal_edges.py）。
     """
 
     __tablename__ = "world_event_edges"
@@ -108,7 +116,7 @@ class WorldEventEdge(Base):
     book_id = Column(UUID(as_uuid=True), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
     subject_event_id = Column(UUID(as_uuid=True), ForeignKey("world_events.id", ondelete="CASCADE"), nullable=False, index=True)
     object_event_id = Column(UUID(as_uuid=True), ForeignKey("world_events.id", ondelete="CASCADE"), nullable=False, index=True)
-    kind = Column(String(16), nullable=False)  # before|after：subject 在 object 之(前|后)
+    kind = Column(String(16), nullable=False)  # before|after：subject 在 object 之(前|后)；M1 起新写入一律规范为 before（存量 after 读侧仍兼容）
     created_at = Column(DateTime, default=utc_now)
 
     # uow 依赖边（flush 排序按 relationship 而非裸 FK——无此声明时本表会

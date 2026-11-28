@@ -5,7 +5,9 @@
 World 设定层 REST API（独立于 Canon 路由，通过 book_id 隔离）。
 
 端点前缀 /api/books/{book_id}/world/...：
-- events：事件 CRUD（append-only 事实源）
+- events：事件 CRUD（append-only 事实源；time_precision 录入见 18 期 M2）
+- event-edges：先后约束 列表 / 创建 / 删除（18 期 M1：事件本体 append-only 不变，
+  约束记录允许作者删除；方向规范化与成环预检共用 services/world/temporal_edges）
 - locations：地点 CRUD（带空间坐标）
 - entities：人物/势力/资产 CRUD（固有属性）
 - state：computeWorldState 推演（时刻 t 的世界状态）
@@ -15,7 +17,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
-from typing import Any, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -23,12 +25,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+# 事件显示名回退链的唯一权威（与事实检查 / 前端 eventDisplayName 同构）：409 文案里的标题
+from backend.services.world.implicit_graph import _display_title
+
 from backend.core.config import WORLD_IMAGES_DIR
 from backend.core.dependencies import get_db
 from backend.repositories.world_repository import WorldRepository
 from backend.schemas.world import (
     AcceptCandidateResponse,
     ContextCardResponse,
+    FactCheckResponse,
     ParseEventRequest,
     ParseEventResponse,
     SceneSliceResponse,
@@ -36,6 +42,9 @@ from backend.schemas.world import (
     WorldEntityResponse,
     WorldEntityUpdate,
     WorldEventCreate,
+    WorldEventEdgeCreate,
+    WorldEventEdgeCreateResponse,
+    WorldEventEdgeResponse,
     WorldEventResponse,
     WorldEventUpdate,
     WorldLocationCreate,
@@ -51,6 +60,14 @@ from backend.schemas.world import (
     WorldRelationUpdate,
     WorldStateResponse,
     WorldEventCandidateResponse,
+    check_time_precision,
+)
+# 先后约束的唯一图语义（与事实检查共用：方向规范化 + 试加边成环）
+from backend.services.world.temporal_edges import (
+    EDGE_KIND_BEFORE,
+    build_adjacency,
+    canonical_direction,
+    cycle_through,
 )
 
 router = APIRouter(prefix="/api/books", tags=["world-v1"])
@@ -133,7 +150,20 @@ async def create_event(book_id: UUID, payload: WorldEventCreate, db: AsyncSessio
 @router.put("/{book_id}/world/events/{event_id}", response_model=WorldEventResponse)
 async def update_event(book_id: UUID, event_id: UUID, payload: WorldEventUpdate, db: AsyncSession = Depends(get_db)):
     repo = WorldRepository(db)
+    # 先取旧事件：① 事件必须属于本书（别书 id 不得被改写）；② 精度与起止时间按合并值校验
+    existing = await repo.events.get(str(event_id))
+    if existing is None or str(existing.book_id) != str(book_id):
+        raise HTTPException(404, "事件不存在")
     fields = _normalize_event_fields(payload.model_dump(exclude_unset=True, by_alias=False))
+    # 部分更新不能只看请求体：只改精度、只改一端日期都要按「合并后」判断（18 期 M2）。
+    # 存量 null / unknown 精度不新增约束（旧行为不变）；显式传 null = 清回不指定。
+    problem = check_time_precision(
+        fields["time_precision"] if "time_precision" in fields else existing.time_precision,
+        fields["time_start"] if "time_start" in fields else existing.time_start,
+        fields["time_end"] if "time_end" in fields else existing.time_end,
+    )
+    if problem:
+        raise HTTPException(422, problem)
     ev = await repo.events.update(str(event_id), **fields)
     if ev is None:
         raise HTTPException(404, "事件不存在")
@@ -144,8 +174,110 @@ async def update_event(book_id: UUID, event_id: UUID, payload: WorldEventUpdate,
 @router.delete("/{book_id}/world/events/{event_id}")
 async def delete_event(book_id: UUID, event_id: UUID, db: AsyncSession = Depends(get_db)):
     repo = WorldRepository(db)
+    # 与更新同一条书级隔离红线：别书事件 id 不得借本书路径被删除。
+    existing = await repo.events.get(str(event_id))
+    if existing is None or str(existing.book_id) != str(book_id):
+        raise HTTPException(404, "事件不存在")
     if not await repo.events.delete(str(event_id)):
         raise HTTPException(404, "事件不存在")
+    await db.commit()
+    return {"deleted": True}
+
+
+# ============================================================
+# Event edges（先后约束）：列表 / 创建 / 删除
+# docs/next-phase/18-temporal-constraints-input.md M1——事件本体 append-only 不变，
+# 时序边是作者可维护的约束记录，允许删除；全部写路径零 LLM
+# ============================================================
+
+_EVENT_EDGE_CYCLE_CODE = "temporal_cycle"
+
+
+def _edge_titles_in_order(events_by_id: Dict[str, Any], event_ids: List[str]) -> str:
+    """环上事件按（时间, 记录顺序）排列的「标题」串——与事实检查列环的顺序同口径。"""
+    ordered = sorted(
+        event_ids,
+        key=lambda eid: (events_by_id[eid].time_start, events_by_id[eid].sequence_num, eid),
+    )
+    return "、".join(f"「{_display_title(events_by_id[eid])}」" for eid in ordered)
+
+
+@router.get("/{book_id}/world/event-edges", response_model=List[WorldEventEdgeResponse])
+async def list_event_edges(book_id: UUID, db: AsyncSession = Depends(get_db)):
+    """本书名下的全部先后约束（存量 after 写法如实返回；前端按规范方向显示）。"""
+    repo = WorldRepository(db)
+    return await repo.event_edges.list_by_book(str(book_id))
+
+
+@router.post("/{book_id}/world/event-edges", response_model=WorldEventEdgeCreateResponse)
+async def create_event_edge(
+    book_id: UUID, payload: WorldEventEdgeCreate, db: AsyncSession = Depends(get_db)
+):
+    """创建一条先后约束（零 LLM；设计 §4.2 / §4.3）。
+
+    - 规范化：after 落库成反向 before；查重按规范形——同一先后要求的任何写法
+      （含库里存量 after 边）都命中同一条记录，返回既有记录 + deduplicated=true；
+    - 端点：同书且在当前正式事件集内——悬空 404、跨书 400、被修订的旧代 400、
+      自指 422、非法 kind 由 Schema 422；绝不静默改写到另一本书；
+    - 成环：在本书正式事件的规范方向图上试加该边（与事实检查同一 temporal_edges
+      语义），会成环返回 409 并携带环上事件 id；不自动删旧边、不改日期。
+
+    副作用：只写 world_event_edges 一行；不动事件正文、参与者、地点与数值时间。
+    """
+    repo = WorldRepository(db)
+    subject, obj = str(payload.subject_event_id), str(payload.object_event_id)
+    if subject == obj:
+        raise HTTPException(422, "一条事件不能和它自己排先后")
+    earlier, later = canonical_direction(subject, obj, payload.kind)
+    trusted = await repo.events.list_all_by_book(str(book_id))
+    trusted_by_id = {str(ev.id): ev for ev in trusted}
+    for ref_id in (subject, obj):
+        ev = await repo.events.get(ref_id)
+        if ev is None:
+            raise HTTPException(404, "排先后用到的事件已不存在")
+        if str(ev.book_id) != str(book_id):
+            raise HTTPException(400, "排先后只能用同一本书里的事件")
+        if ref_id not in trusted_by_id:
+            raise HTTPException(400, "这条事件已被修订，请改用修订后的记录排先后")
+    existing_edges = await repo.event_edges.list_by_book(str(book_id))
+    # 查重按规范形比对：before / after 两种说法、库里两种存量写法都算同一条
+    for edge in existing_edges:
+        same = canonical_direction(str(edge.subject_event_id), str(edge.object_event_id), edge.kind)
+        if same == (earlier, later):
+            data = WorldEventEdgeResponse.model_validate(edge).model_dump()
+            return WorldEventEdgeCreateResponse(**data, deduplicated=True)
+    # 成环预检：与事实检查同一张图——两端都在正式事件集内的约束，按规范方向建邻接表
+    adjacency = build_adjacency(existing_edges, set(trusted_by_id))
+    cycle = cycle_through(adjacency, earlier, later)
+    if cycle:
+        raise HTTPException(
+            409,
+            detail={
+                "code": _EVENT_EDGE_CYCLE_CODE,
+                "message": (
+                    "这条先后要求会与已有记录形成矛盾，排不出一致的顺序："
+                    + _edge_titles_in_order(trusted_by_id, cycle)
+                ),
+                "event_ids": cycle,
+            },
+        )
+    row = await repo.event_edges.create(str(book_id), earlier, later, EDGE_KIND_BEFORE)
+    await db.commit()
+    return WorldEventEdgeCreateResponse.model_validate(row)
+
+
+@router.delete("/{book_id}/world/event-edges/{edge_id}")
+async def delete_event_edge(book_id: UUID, edge_id: UUID, db: AsyncSession = Depends(get_db)):
+    """移除一条录错的先后约束（二次确认在前端）。
+
+    只删约束记录：不删事件、不伪造修订、不新增撤回列。不存在或不属于本书的边
+    返回 404——重复删除同样 404。
+    """
+    repo = WorldRepository(db)
+    row = await repo.event_edges.get(str(edge_id))
+    if row is None or str(row.book_id) != str(book_id):
+        raise HTTPException(404, "先后约束不存在")
+    await repo.event_edges.delete(str(edge_id))
     await db.commit()
     return {"deleted": True}
 
@@ -1173,3 +1305,22 @@ async def get_cognition_surface(
     capital = await dramatic_capital(db, book_id, t=t)
     return {"enabled": True, "irony": irony, "capital": capital[:8],
             "note": "反讽=读者知而角色不知；资本=可揭示而未排期"}
+
+
+# ============================================================
+# 可校验叙事事实层 MVP：事实检查（只读 · 零 LLM · 书级隔离）
+# 设计稿 docs/next-phase/17-verifiable-narrative-facts-mvp.md；契约 docs/agent/world.md
+# ============================================================
+
+
+@router.get("/{book_id}/world/fact-check", response_model=FactCheckResponse)
+async def get_fact_check(book_id: UUID, db: AsyncSession = Depends(get_db)):
+    """确定性事实检查：依据已确认的世界记录指出必然成立的冲突，并给出可回查证据。
+
+    只读（零写入、零 LLM）；输入=正式事实集（被修订的旧事件与待确认候选不参与）；
+    资料不足只计数（unknown_count），不判错；空世界正常返回全零报告（与同级
+    只读端点同契约：书不存在不报 404）。
+    """
+    from backend.services.world.fact_check import run_fact_check
+
+    return await run_fact_check(db, str(book_id))
