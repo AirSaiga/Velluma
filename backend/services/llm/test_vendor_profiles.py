@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 厂商能力档案 + 采样整形 单元测试（纯算法，不连真实 LLM）
 """
-2026-08-28 五厂商调研驱动的护栏（docs/model-vendor-matrix.md 唯一事实源）：
+五厂商调研驱动的护栏（docs/model-vendor-matrix.md 唯一事实源；目录复核至 2026-11-22）：
 - detect_provider 新增 GLM/Kimi/百炼新版域名识别
 - match_model_rule 最长前缀优先（kimi-k3 不得被泛化 kimi-k 规则遮蔽）
 - shape_sampling_params：Kimi K 系采样全删 / DeepSeek 废弃 penalty +
@@ -85,6 +85,14 @@ class TestMatchModelRule:
         assert rule is not None
         assert rule.locked_sampling is True
         assert rule.force_thinking is False
+
+    def test_kimi_k31_inherits_k3_force_thinking_rule(self):
+        """kimi-k3 前缀同时覆盖 K3.1 Pro 与 Highspeed，保持恒思考+强度方言。"""
+        for model in ("kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"):
+            rule = match_model_rule(VENDORS[KIMI], model)
+            assert rule is not None and rule.force_thinking is True
+            assert rule.locked_sampling is True
+            assert rule.effort_values == ("low", "high", "max")
 
     def test_glm_53_flash_matches_53(self):
         rule = match_model_rule(VENDORS[GLM], "glm-5.3-flash")
@@ -204,6 +212,13 @@ class TestAdaptKimi:
         result = adapt_reasoning_config(_enabled("medium"), KIMI_URL, "kimi-k3")
         assert result == {"reasoning_effort": "high"}
 
+    def test_k31_pro_uses_reasoning_effort_only(self):
+        """K3.1 Pro 与 K3 同方言：恒思考，max 原样透传，关闭请求不非法发 disabled。"""
+        assert adapt_reasoning_config(_enabled("max"), KIMI_URL, "kimi-k3.1-pro") == {
+            "reasoning_effort": "max",
+        }
+        assert adapt_reasoning_config(REASONING_DISABLED, KIMI_URL, "kimi-k3.1-pro-highspeed") is None
+
     def test_k27_code_cannot_disable(self):
         assert adapt_reasoning_config(REASONING_DISABLED, KIMI_URL, "kimi-k2.7-code") is None
 
@@ -266,23 +281,44 @@ class TestVendorCatalog:
                 assert {"id", "label", "note"} <= set(m.keys())
 
     def test_kimi_models_listed(self):
+        """2026-11-22：K3.1 Pro 为当前推荐，K2 全系进入下线迁移期，不再推荐。"""
         kimi = next(v for v in vendor_catalog() if v["id"] == KIMI)
         model_ids = {m["id"] for m in kimi["models"]}
-        assert {"kimi-k2.6", "kimi-k3"} <= model_ids
+        assert {"kimi-k3.1-pro", "kimi-k3.1-pro-highspeed", "kimi-k3"} <= model_ids
+        assert not {"kimi-k2.6", "kimi-k2.7-code"} & model_ids
 
     def test_deepseek_models_listed(self):
-        """2026-09-10 起规范 id=deepseek-flash；v4-pro 仍在目录（带下线倒计时 note）。"""
+        """flash 当前为 1017；V4 Pro 官方继续服务，不能再标下线倒计时。"""
         ds = next(v for v in vendor_catalog() if v["id"] == DEEPSEEK)
         model_ids = {m["id"] for m in ds["models"]}
         assert {"deepseek-flash", "deepseek-v4-pro"} <= model_ids
-        assert "deepseek-v4-flash" not in model_ids  # 已并入 deepseek-flash（旧名暂时路由）
+        assert "deepseek-v4-flash" not in model_ids
+        pro = next(m for m in ds["models"] if m["id"] == "deepseek-v4-pro")
+        assert "下线" not in pro["label"] and "下线" not in pro["note"]
+
+    def test_glm_models_listed(self):
+        """5.3-Flash/FlashX 进入当前推荐，4.x 历史型号退出新配置目录。"""
+        glm = next(v for v in vendor_catalog() if v["id"] == GLM)
+        model_ids = {m["id"] for m in glm["models"]}
+        assert {"glm-5.3-flash", "glm-5.3", "glm-5.3-flashx", "glm-5.2"} <= model_ids
+        assert not {"glm-4.7", "glm-4.7-flash"} & model_ids
+
+    def test_qwen_models_listed(self):
+        """官方三档推荐为 4-max / 3.7-plus / 3.8-flash；3.8-max 仅作旧版保留。"""
+        qwen = next(v for v in vendor_catalog() if v["id"] == QWEN)
+        models = qwen["models"]
+        model_ids = {m["id"] for m in models}
+        assert {"qwen4-max", "qwen3.7-plus", "qwen3.8-flash", "qwen3.8-max"} <= model_ids
+        assert "qwen4-max-preview" not in model_ids
+        assert not {"qwen3.7-flash", "qwen-flash"} & model_ids
+        assert "旧版" in next(m for m in models if m["id"] == "qwen3.8-max")["label"]
 
     def test_mimo_models_listed(self):
-        """2026-09-21 V2.6 系上线（与 V2.5 同价）；v2.5 系 2026-10-21 下线前保留倒计时条目。"""
+        """V2.6 三款保留；V2.5 两款已于 2026-10-21 失效，不得再出现。"""
         mimo = next(v for v in vendor_catalog() if v["id"] == MIMO)
         model_ids = {m["id"] for m in mimo["models"]}
         assert {"mimo-v2.6-flash", "mimo-v2.6-pro", "mimo-v2.6-pro-ultraspeed"} <= model_ids
-        assert {"mimo-v2.5", "mimo-v2.5-pro"} <= model_ids  # 10-21 下线后随目录一并移除
+        assert not {"mimo-v2.5", "mimo-v2.5-pro"} & model_ids
 
     def test_json_serializable(self):
         import json

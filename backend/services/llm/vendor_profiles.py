@@ -9,7 +9,7 @@
 # (at your option) any later version.
 
 """
-LLM 厂商能力档案（2026-08-28 五厂商调研定稿；2026-09-10 DeepSeek V4.1 Flash、2026-09-22 MiMo V2.6 修订）。
+LLM 厂商能力档案（2026-08-28 五厂商调研；2026-11-22 官方模型目录全量复核）。
 
 唯一事实源：docs/model-vendor-matrix.md。职责三件事：
 1. **provider 识别**（detect_provider）：base_url 域名 → 厂商 id。
@@ -22,7 +22,7 @@ LLM 厂商能力档案（2026-08-28 五厂商调研定稿；2026-09-10 DeepSeek 
    模型候选、能力提示），GET /system/model-catalog 消费。
 
 设计纪律：
-- 档案数据是「截至 2026-09-22 的官方文档实证」，厂商协议随代际变化——
+- 档案数据是「截至 2026-11-22 的官方文档实证」，厂商协议随代际变化——
   改这里必须同步改 docs/model-vendor-matrix.md 并跑 test_vendor_profiles.py。
 - 不做绝对正确性保证：shape 之后仍可能有未知锁定，由自适应层兜底。
 - 纯函数、零副作用、零 LLM。
@@ -140,9 +140,9 @@ VENDORS: Dict[str, VendorProfile] = {
         notes=("峰谷定价：工作日 9-12/14-18 点为高峰（2 倍价），夜间与周末半价。",
                "思考默认开启；思考模式下 temperature 无效（top_p 生效，低于 0.95 会被抬升），关闭思考后温度才生效。"),
         models=(
-            # 2026-09-10 V4.1 Flash 发布：规范 id 改 deepseek-flash（旧 v4-flash 名暂时路由到它）
-            {"id": "deepseek-flash", "label": "V4.1 Flash（推荐·性价比）", "note": "原生多模态；1M 上下文/384K 输出；空闲档 ¥1/百万进 ¥4/百万出"},
-            {"id": "deepseek-v4-pro", "label": "v4-pro（旗舰·下线倒计时）", "note": "09-14 12:00 起请求路由到 V4.1 Flash 并按其计费（至 V4.1 Pro 上线）"},
+            # 2026-11-22 官方价格页：flash 当前指向 V4.1-Flash-1017；V4 Pro 继续正式服务。
+            {"id": "deepseek-flash", "label": "V4.1 Flash 1017（推荐·性价比）", "note": "原生多模态；1M 上下文/384K 输出；空闲档 ¥1/百万进 ¥4/百万出"},
+            {"id": "deepseek-v4-pro", "label": "V4 Pro 0813（旗舰·纯文本）", "note": "1M 上下文/384K 输出；官方持续服务的现役型号"},
         ),
         model_rules=(
             # deepseek-chat / deepseek-reasoner 已于 2026-07-24 弃用；deepseek-v4-flash 已并入
@@ -156,13 +156,14 @@ VENDORS: Dict[str, VendorProfile] = {
         temperature_range=(0.0, 1.0), top_p_range=(0.01, 1.0),
         supports_penalties=False,
         notes=("temperature 上限 1.0（比别家严，已自动钳制）。",
-               "glm-4.7-flash / glm-4.5-flash 完全免费，可零成本试写。"),
+               "GLM-5.3 全系强制思考、无法关闭；需要关闭思考请选 GLM-5.2。"),
         models=(
-            {"id": "glm-5.2", "label": "GLM-5.2（推荐·1M 上下文）", "note": "MIT 开源；$1.4/$4.4 每百万"},
-            {"id": "glm-5.3", "label": "GLM-5.3（旗舰·强制思考）", "note": "思考无法关闭；2026-08-19 发布"},
-            {"id": "glm-5.1", "label": "GLM-5.1", "note": "200K 上下文；中文长篇创作者口碑偏好"},
-            {"id": "glm-4.7", "label": "GLM-4.7", "note": "上一代标准档"},
-            {"id": "glm-4.7-flash", "label": "GLM-4.7-Flash（免费）", "note": "完全免费，200K 上下文；零成本试写首选"},
+            # 2026-11-22 官方模型概览：5.3-Flash 为普惠档，FlashX 为高速档；4.x 已退入历史价格区。
+            {"id": "glm-5.3-flash", "label": "GLM-5.3-Flash（推荐·高性价比）", "note": "1M/128K；原生多模态；¥0.8/¥2.8 每百万；强制思考"},
+            {"id": "glm-5.3", "label": "GLM-5.3（最新旗舰）", "note": "1M/128K；¥8/¥28 每百万；强制思考"},
+            {"id": "glm-5.3-flashx", "label": "GLM-5.3-FlashX（高速档）", "note": "最高 200 tokens/s；¥2/¥7 每百万；强制思考"},
+            {"id": "glm-5.2", "label": "GLM-5.2（上一代·可关思考）", "note": "1M/128K；¥8/¥28 每百万"},
+            {"id": "glm-5.1", "label": "GLM-5.1（旧版）", "note": "官方定价页仍在售；按输入长度分档计费"},
         ),
         model_rules=(
             ModelRule(prefixes=("glm-5.3",), force_thinking=True, effort_values=("low", "high", "max")),
@@ -174,12 +175,13 @@ VENDORS: Dict[str, VendorProfile] = {
         docs_url="https://platform.kimi.com",
         temperature_range=(0.0, 1.0), top_p_range=(0.0, 1.0),
         supports_penalties=False,
-        notes=("K 系模型采样参数由服务端全锁（温度/_top_p 传了报错）——本应用自动不发，无需配置。",
-               "kimi-k2.6 深度思考默认开启；写作槽关闭思考后输出更稳更快。"),
+        notes=("K 系模型采样参数由服务端全锁（温度/top_p 传了报错）——本应用自动不发，无需配置。",
+               "K3.1 Pro 恒思考，强度可选 low/high/max；K2 全系计划 2026 年 12 月底下线，新配置请选 K3.1 Pro。"),
         models=(
-            {"id": "kimi-k2.6", "label": "K2.6（推荐·写作口碑佳）", "note": "256K；¥1.1/¥6.5/¥27 每百万（命中/未命中/输出）"},
-            {"id": "kimi-k3", "label": "K3（旗舰·恒思考·贵）", "note": "1M；¥2/¥20/¥100 每百万；思考不可关"},
-            {"id": "kimi-k2.7-code", "label": "K2.7-Code", "note": "256K；思考不可关，偏代码场景"},
+            # 2026-11-22 官方模型列表：K3.1 Pro 为当前旗舰；K2 已进入迁移期，不再推荐。
+            {"id": "kimi-k3.1-pro", "label": "K3.1 Pro（推荐·当前旗舰）", "note": "1M；原生视觉；恒思考；low/high/max 强度"},
+            {"id": "kimi-k3.1-pro-highspeed", "label": "K3.1 Pro Highspeed（高速档）", "note": "约为标准版 2～3 倍速度；1M；恒思考"},
+            {"id": "kimi-k3", "label": "K3（上一代旗舰）", "note": "1M；原生视觉；恒思考"},
         ),
         model_rules=(
             # ⚠ match_model_rule 取最长前缀命中：具体规则（k3/k2.7）必须自带 locked_sampling
@@ -196,14 +198,14 @@ VENDORS: Dict[str, VendorProfile] = {
         id=QWEN, label="通义千问 Qwen（百炼）", base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         docs_url="https://help.aliyun.com/zh/model-studio/",
         temperature_range=(0.0, 2.0), top_p_range=(0.0, 1.0),
-        notes=("3.5+ 商业版默认开思考；经典版（qwen-plus/flash/turbo）默认关。",
+        notes=("官方当前三档推荐：Qwen4-Max（效果）/ 3.7-Plus（均衡）/ 3.8-Flash（成本）；商业版默认开思考。",
                "API Key 按地域绑定：新业务空间域名需配同地域 Key，跨地域 401。"),
         models=(
-            {"id": "qwen3.7-plus", "label": "qwen3.7-plus（推荐·主力）", "note": "1M；¥2/¥8 每百万（256K 内）"},
-            {"id": "qwen3.8-max", "label": "qwen3.8-max（旗舰）", "note": "1M；¥12/¥36 每百万"},
-            {"id": "qwen3.8-flash", "label": "qwen3.8-flash", "note": "1M；¥0.8/¥2.7 每百万"},
-            {"id": "qwen3.7-flash", "label": "qwen3.7-flash（便宜档）", "note": "1M；32K 内 ¥0.2/¥0.8 每百万"},
-            {"id": "qwen-flash", "label": "qwen-flash（最便宜）", "note": "128K 内 ¥0.15/¥1.5 每百万"},
+            # 2026-11-22 官方文本生成推荐表；preview 不进入长期配置，3.8-max 明示旧版。
+            {"id": "qwen4-max", "label": "Qwen4-Max（最新旗舰）", "note": "1M；原生多模态；¥10/¥30 每百万；默认思考"},
+            {"id": "qwen3.7-plus", "label": "Qwen3.7-Plus（推荐·均衡）", "note": "1M；¥2/¥8 每百万（256K 内）"},
+            {"id": "qwen3.8-flash", "label": "Qwen3.8-Flash（推荐·低成本）", "note": "1M；¥0.8/¥2.7 每百万"},
+            {"id": "qwen3.8-max", "label": "Qwen3.8-Max（旧版旗舰）", "note": "1M；¥12/¥36 每百万；新配置优先 Qwen4-Max"},
         ),
         model_rules=(),
     ),
@@ -214,20 +216,15 @@ VENDORS: Dict[str, VendorProfile] = {
         thinking_drops=("temperature", "top_p"),
         notes=("思考模式下温度/top_p 被服务端静默锁为 1.0/0.95——本应用思考开启时自动不发采样参数。",
                "深度思考默认开启；小预算调用务必显式关闭（本应用已自动处理）。",
-               "2026-09-21 V2.6 系列上线（价格与 V2.5 持平）；v2.5/v2.5-pro 将于 10-21 10:00 下线。"),
+               "V2.5/V2.5-Pro 已于 2026-10-21 下线；当前文本生成仅推荐 V2.6 三款。"),
         models=(
-            # 2026-09-21 V2.6 发布（与 V2.5 同价）：flash 全面超上代 pro 成为性价比档；
-            # v2.5 系沿用 DeepSeek v4-pro 先例保留目录 + 下线倒计时标注
-            {"id": "mimo-v2.6-flash", "label": "MiMo-v2.6-flash（推荐）",
-             "note": "1M 上下文/128K 输出；¥1/¥2 每百万；全面超 v2.5-pro"},
-            {"id": "mimo-v2.6-pro", "label": "MiMo-v2.6-pro（旗舰·全模态）",
-             "note": "1M 上下文/128K 输出；¥3/¥6 每百万；开源旗舰"},
-            {"id": "mimo-v2.6-pro-ultraspeed", "label": "MiMo-v2.6-pro-ultraspeed（极速档）",
-             "note": "推理提速至 20×；¥30/¥60 每百万；限流需联系商务定制"},
-            {"id": "mimo-v2.5", "label": "MiMo-v2.5（下线倒计时）",
-             "note": "10-21 10:00 下线，同价迁 mimo-v2.6-flash"},
-            {"id": "mimo-v2.5-pro", "label": "MiMo-v2.5-pro（下线倒计时）",
-             "note": "10-21 10:00 下线，同价迁 mimo-v2.6-pro"},
+            # 2026-11-22 官方模型列表：V2.6 为当前唯一文本生成系列，无 V3。
+            {"id": "mimo-v2.6-flash", "label": "MiMo-V2.6-Flash（推荐·高频）",
+             "note": "1M 上下文/128K 输出；¥1/¥2 每百万；专业办公与规模化任务"},
+            {"id": "mimo-v2.6-pro", "label": "MiMo-V2.6-Pro（旗舰·全模态）",
+             "note": "1M 上下文/128K 输出；¥3/¥6 每百万；复杂长程任务"},
+            {"id": "mimo-v2.6-pro-ultraspeed", "label": "MiMo-V2.6-Pro-Ultraspeed（极速档）",
+             "note": "实时交互；¥30/¥60 每百万；限流需联系商务定制"},
         ),
         model_rules=(),
     ),

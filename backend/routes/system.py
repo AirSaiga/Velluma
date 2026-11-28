@@ -623,6 +623,9 @@ async def test_model_connection(request: ModelTestRequest):
             "creative_base_url": creative_profile["base_url"],
             "reasoning_success": reasoning_success,
             "creative_success": creative_success,
+            # 失败原文完整回传（上方 message 里截断到 100 字）：前端按槽位归类成作者语言
+            "reasoning_error": reasoning_error or None,
+            "creative_error": creative_error or None,
             "embedding_configured": emb_probe["configured"],
             "embedding_model": emb_probe["model"],
             "embedding_success": emb_probe["success"],
