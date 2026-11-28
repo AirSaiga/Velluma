@@ -1,0 +1,302 @@
+[
+  {
+    "name": "initial_writing_light",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "theme_to_dark",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "theme_to_light",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "paper_information_roles",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "focus_enters",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "focus_escape_exits",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "desk_resume_updates_context",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "desk_continue_returns_writing",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_overlay",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_memory_tab",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_memory_is_readonly",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_attention_hierarchy",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_pin_wide",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_pin_degrades_1280",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "escape_closes_assistant_and_restores_focus",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_actions_visual_priority",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_hold",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_accept",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "discard_offers_chapter_revive",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "space_revives_same_chapter",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "chapter_change_invalidates_revive",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "cross_chapter_text_not_inserted",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "tab_opens_spark_after_no_ghost",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "spark_cards_are_actions",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "spark_creates_ghost",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ime_tab_does_not_accept",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ime_enter_does_not_hold",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "real_tab_accepts_after_ime",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ctrl_space_opens_beat",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "beat_creates_ghost",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "double_question_opens_ask",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ask_returns_evidence",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "evidence_opens_matching_review",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "selection_tool_visible",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "selection_tool_inside_viewport",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "selection_tool_follows_scroll",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "alt_f10_keyboard_toolbar",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "selection_context_mutually_exclusive",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "context_escape_closes_only_top",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "save_failure_visible_with_retry",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "save_retry_recovers",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "export_task_running",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "export_cancel_safe",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "export_task_complete",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "style_sample_switch",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "style_readonly_and_rule_roles",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "style_fitting_output",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "review_readonly_diff_role",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "version_created",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "restore_confirmation",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "restore_safe_copy",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "world_location_detail",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "world_detail_escape",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "reduced_motion_toggle",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "settings_escape",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ctrl_k_opens_command",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "command_executes_world",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "modal_focus_restored",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "narrow_dark_no_horizontal_overflow",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "no_runtime_errors",
+    "passed": true,
+    "detail": true
+  }
+]

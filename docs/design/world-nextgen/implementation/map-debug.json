@@ -1,0 +1,34 @@
+{
+  "scene": true,
+  "layers": [
+    {
+      "opacity": "0.1",
+      "filter": "blur(0.6px)",
+      "transform": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -36, 1)",
+      "width": 2354.092529296875,
+      "height": 1091.1195068359375
+    },
+    {
+      "opacity": "0.3",
+      "filter": "blur(0.1px)",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "width": 2444.454833984375,
+      "height": 1119.468994140625
+    },
+    {
+      "opacity": "0.78",
+      "filter": "drop-shadow(rgba(0, 0, 0, 0.32) 0px 14px 14px)",
+      "transform": "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 32, 1)",
+      "width": 2530.806396484375,
+      "height": 1145.9847412109375
+    }
+  ],
+  "pathCount": 414,
+  "path": {
+    "stroke": "rgb(176, 194, 204)",
+    "strokeWidth": "1px",
+    "fill": "none",
+    "opacity": "1"
+  },
+  "plane": "matrix3d(1.0725, 0, 0, 0, 0, 0.966405, 0.465099, 0, 0, -0.433659, 0.901077, 0, 0, 0, 0, 1)"
+}

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1600, initial-scale=1.0" />
+<title>世界舆图 · 次世代设计稿</title>
+<style>
+  :root {
+    --bg: #070c12;
+    --panel: rgba(16, 27, 39, .82);
+    --panel-solid: #111d29;
+    --panel-raised: #1b2b3a;
+    --line: rgba(174, 207, 226, .12);
+    --line-strong: rgba(174, 219, 235, .22);
+    --text: #edf4f7;
+    --text-2: #a2b2bf;
+    --text-3: #627482;
+    --cyan: #72dbe7;
+    --cyan-soft: rgba(114, 219, 231, .13);
+    --amber: #e7b66d;
+    --amber-soft: rgba(231, 182, 109, .13);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+  body {
+    color: var(--text);
+    font-family: "Inter", "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; }
+  button { color: inherit; border: 0; cursor: default; }
+  .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .stage { position: absolute; inset: 0; transition: transform .6s cubic-bezier(.2,.8,.2,1), filter .4s ease; transform-origin: 50% 46%; }
+  .terrain {
+    position: absolute; inset: -3%;
+    background: url('terrain.png') center 47% / cover no-repeat;
+    filter: saturate(.68) brightness(.74) contrast(1.06);
+  }
+  .map-color {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 48% 42%, transparent 16%, rgba(3, 10, 17, .12) 54%, rgba(3, 8, 14, .7) 100%),
+      linear-gradient(180deg, rgba(4, 10, 16, .45) 0%, transparent 18%, transparent 69%, rgba(5, 11, 18, .72) 100%);
+  }
+  .map-grid {
+    position: absolute; inset: 0; opacity: .13;
+    background-image: linear-gradient(rgba(123, 180, 202, .11) 1px, transparent 1px), linear-gradient(90deg, rgba(123, 180, 202, .09) 1px, transparent 1px);
+    background-size: 88px 88px;
+    mask-image: radial-gradient(ellipse at center, black, transparent 76%);
+  }
+  .noise { position: absolute; inset: 0; pointer-events: none; opacity: .035; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.8'/%3E%3C/svg%3E"); }
+  .routes { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .85; }
+  .topbar {
+    position: absolute; z-index: 20; left: 0; right: 0; top: 0; height: 82px;
+    display: flex; align-items: center; padding: 0 28px;
+    background: linear-gradient(180deg, rgba(5, 11, 18, .9), rgba(5, 11, 18, .48) 62%, transparent);
+  }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 360px; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+    color: var(--cyan); background: linear-gradient(145deg, rgba(114,219,231,.16), rgba(114,219,231,.04));
+    border: 1px solid rgba(114,219,231,.22); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 8px 28px rgba(0,0,0,.2);
+  }
+  .brand-kicker { font-size: 10px; letter-spacing: 3px; color: #7f95a4; margin-bottom: 4px; }
+  .book { font-size: 16px; font-weight: 600; letter-spacing: .4px; }
+  .book span { color: #465b6a; margin: 0 8px; font-weight: 400; }
+  .book em { font-style: normal; color: #b9c7d0; font-weight: 450; }
+  .stats { color: var(--text-3); font-size: 12px; margin-left: 22px; padding-left: 22px; border-left: 1px solid var(--line); white-space: nowrap; }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .search {
+    width: 238px; height: 38px; display: flex; align-items: center; gap: 9px; padding: 0 12px;
+    border-radius: 11px; color: #718593; background: rgba(17, 29, 41, .54); border: 1px solid rgba(166, 204, 224, .1);
+    box-shadow: inset 0 1px rgba(255,255,255,.025);
+  }
+  .search .icon { width: 16px; }
+  .search span { font-size: 12px; }
+  .search kbd { margin-left: auto; font-family: inherit; font-size: 10px; color: #5b707f; border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
+  .btn { height: 38px; padding: 0 15px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 11px; font-size: 13px; background: rgba(22,36,49,.72); border: 1px solid var(--line); }
+  .btn-ai { color: #c9f7fa; background: linear-gradient(135deg, rgba(62,164,180,.28), rgba(45,111,135,.16)); border-color: rgba(114,219,231,.28); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 0 24px rgba(71,190,204,.07); }
+  .index-button {
+    position: absolute; z-index: 12; left: 28px; top: 98px; height: 40px; padding: 0 13px;
+    display: flex; align-items: center; gap: 9px; border-radius: 12px; color: #bccbd4;
+    background: rgba(14, 25, 36, .72); border: 1px solid var(--line); backdrop-filter: blur(18px);
+    box-shadow: inset 0 1px rgba(255,255,255,.04), 0 12px 30px rgba(0,0,0,.18);
+  }
+  .index-button small { color: #6f8492; font-size: 11px; margin-left: 4px; }
+  .mode-chip {
+    position: absolute; z-index: 10; left: 50%; top: 99px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; color: #8da2af; font-size: 11px; letter-spacing: 1.2px;
+  }
+  .mode-chip:before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  .pin { position: absolute; z-index: 5; display: flex; align-items: center; gap: 9px; transform: translate(-7px, -7px); }
+  .pin-dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: #a5bcc8; border: 2px solid rgba(227,244,248,.8); box-shadow: 0 0 0 5px rgba(159,196,208,.09), 0 4px 12px rgba(0,0,0,.55); }
+  .pin-label { padding: 7px 10px; border-radius: 8px; white-space: nowrap; color: #d3dfe5; font-size: 12px; letter-spacing: .2px; background: rgba(9,18,27,.68); border: 1px solid rgba(180,212,225,.1); backdrop-filter: blur(10px); box-shadow: 0 5px 18px rgba(0,0,0,.18); }
+  .pin small { display: block; color: #708795; font-size: 9px; margin-top: 3px; letter-spacing: .8px; }
+  .pin.warm .pin-dot { width: 13px; height: 13px; background: var(--amber); border-color: #ffe0a9; box-shadow: 0 0 0 7px rgba(231,182,109,.1), 0 0 22px rgba(231,182,109,.48); }
+  .pin.warm .pin-label { color: #ffe2b3; border-color: rgba(231,182,109,.22); background: rgba(33,27,21,.72); }
+  .pin.person .pin-dot { background: var(--cyan); border-color: #d1fbff; box-shadow: 0 0 0 6px rgba(114,219,231,.1), 0 0 20px rgba(114,219,231,.4); }
+  .pin.person .pin-label { color: #c8f5f7; border-color: rgba(114,219,231,.2); }
+  .pin.north { left: 46%; top: 27%; }
+  .pin.village { left: 40%; top: 44%; }
+  .pin.linchen { left: 37%; top: 50%; }
+  .pin.shanghai { left: 64%; top: 46%; }
+  .pin.base { left: 72%; top: 55%; }
+  .map-caption { position: absolute; z-index: 8; right: 30px; top: 102px; text-align: right; color: #6d8492; font-size: 10px; letter-spacing: 1px; line-height: 1.8; }
+  .map-caption strong { display: block; color: #9eb0bb; font-size: 11px; font-weight: 500; }
+  .map-tools {
+    position: absolute; z-index: 12; left: 28px; bottom: 148px; display: flex; align-items: center; gap: 4px; padding: 5px;
+    border-radius: 13px; background: rgba(13, 23, 33, .78); border: 1px solid var(--line); backdrop-filter: blur(18px);
+    box-shadow: inset 0 1px rgba(255,255,255,.04), 0 12px 32px rgba(0,0,0,.2);
+  }
+  .tool { height: 32px; min-width: 34px; padding: 0 9px; display: flex; align-items: center; justify-content: center; gap: 6px; color: #8297a4; border-radius: 8px; background: transparent; font-size: 11px; }
+  .tool.active { color: #c5f3f6; background: var(--cyan-soft); }
+  .tool-divider { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
+  .view-tools { position: absolute; z-index: 12; right: 28px; bottom: 148px; display: flex; gap: 8px; }
+  .compass { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: #8ea3b0; background: rgba(13,23,33,.74); border: 1px solid var(--line); backdrop-filter: blur(16px); }
+  .compass .icon { width: 20px; height: 20px; }
+  .time-dock {
+    position: absolute; z-index: 15; left: 24px; right: 24px; bottom: 20px; height: 108px;
+    display: grid; grid-template-columns: 48px 196px minmax(0,1fr) 96px; align-items: center; gap: 18px; padding: 0 22px;
+    border-radius: 18px; background: linear-gradient(135deg, rgba(21,35,47,.88), rgba(12,23,34,.84));
+    border: 1px solid rgba(174,214,230,.15); backdrop-filter: blur(24px) saturate(1.15);
+    box-shadow: inset 0 1px rgba(255,255,255,.065), 0 24px 70px rgba(0,0,0,.4), 0 0 0 1px rgba(2,8,13,.2);
+  }
+  .play { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; color: #d6fbff; background: linear-gradient(145deg, #3a9cad, #256579); border: 1px solid rgba(168,240,247,.28); box-shadow: inset 0 1px rgba(255,255,255,.16), 0 8px 20px rgba(28,132,149,.2); }
+  .play .icon { width: 16px; height: 16px; fill: currentColor; stroke-width: 0; margin-left: 2px; }
+  .now-label { color: var(--cyan); font-size: 10px; letter-spacing: 1.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .now-label:before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .now-date { font-size: 18px; font-weight: 550; letter-spacing: .4px; font-variant-numeric: tabular-nums; }
+  .now-sub { font-size: 10px; color: #6d818e; margin-top: 5px; }
+  .mini-timeline { position: relative; height: 70px; padding-top: 9px; }
+  .density { position: absolute; left: 0; right: 0; top: 0; height: 31px; display: flex; align-items: flex-end; gap: 5px; opacity: .85; }
+  .density i { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: linear-gradient(180deg, rgba(114,219,231,.5), rgba(114,219,231,.07)); }
+  .density i.warm { background: linear-gradient(180deg, rgba(231,182,109,.75), rgba(231,182,109,.08)); }
+  .rail { position: absolute; left: 0; right: 0; top: 36px; height: 1px; background: linear-gradient(90deg, rgba(136,169,184,.08), rgba(136,169,184,.3), rgba(136,169,184,.08)); }
+  .event-dot { position: absolute; top: 32px; width: 7px; height: 7px; border-radius: 50%; background: #bd8e50; border: 1px solid #f2c986; box-shadow: 0 0 10px rgba(231,182,109,.3); }
+  .playhead { position: absolute; top: -4px; bottom: 14px; left: 90%; width: 1px; background: linear-gradient(180deg, rgba(114,219,231,.15), var(--cyan) 35%, var(--cyan)); box-shadow: 0 0 9px rgba(114,219,231,.55); }
+  .playhead:before { content: ""; position: absolute; left: -3px; top: 30px; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  .playhead:after { content: "第一章"; position: absolute; top: -2px; left: 8px; color: #9beef3; font-size: 9px; white-space: nowrap; }
+  .date-labels { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: space-between; color: #5e7380; font-size: 9px; font-variant-numeric: tabular-nums; }
+  .date-labels strong { color: #9bafb9; font-weight: 500; }
+  .dock-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; }
+  .range { color: #8ba0ad; font-size: 11px; }
+  .expand { display: flex; align-items: center; gap: 6px; color: #c3d2da; background: transparent; font-size: 12px; }
+  .expand .icon { width: 14px; }
+  .event-preview {
+    position: absolute; z-index: 13; right: 32px; top: 148px; width: 310px; padding: 18px;
+    border-radius: 15px; background: rgba(18,29,39,.88); border: 1px solid rgba(231,182,109,.18); backdrop-filter: blur(20px);
+    box-shadow: inset 0 1px rgba(255,255,255,.05), 0 24px 60px rgba(0,0,0,.35);
+    opacity: 0; transform: translateY(8px); transition: .3s ease;
+  }
+  .event-preview .eyebrow { color: var(--amber); font-size: 10px; letter-spacing: 1.5px; }
+  .event-preview h3 { margin: 10px 0 8px; font-size: 16px; font-weight: 550; }
+  .event-preview p { margin: 0; color: #92a5b1; font-size: 12px; line-height: 1.8; }
+  .event-preview .meta { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; gap: 12px; color: #718794; font-size: 10px; }
+  .chronicle {
+    position: absolute; z-index: 18; left: 24px; right: 24px; bottom: 20px; height: 370px;
+    border-radius: 19px; overflow: hidden; background: linear-gradient(145deg, rgba(19,32,44,.97), rgba(10,20,30,.97));
+    border: 1px solid rgba(174,214,230,.16); backdrop-filter: blur(28px);
+    box-shadow: inset 0 1px rgba(255,255,255,.06), 0 28px 90px rgba(0,0,0,.52);
+    opacity: 0; transform: translateY(24px); pointer-events: none; transition: .35s cubic-bezier(.2,.8,.2,1);
+  }
+  .chronicle-head { height: 68px; display: flex; align-items: center; gap: 16px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+  .chronicle-head .play { width: 34px; height: 34px; border-radius: 10px; }
+  .chronicle-title { font-size: 15px; font-weight: 550; }
+  .chronicle-title small { display: block; color: #6e8390; font-size: 10px; font-weight: 400; margin-top: 4px; }
+  .chronicle-range { margin-left: 26px; color: #a4b5bf; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .range-tabs { margin-left: auto; display: flex; padding: 3px; background: rgba(4,12,19,.35); border: 1px solid var(--line); border-radius: 9px; }
+  .range-tabs span { padding: 5px 11px; font-size: 10px; color: #6e8492; border-radius: 6px; }
+  .range-tabs .active { color: #c5f4f6; background: var(--cyan-soft); }
+  .collapse { margin-left: 8px; display: flex; align-items: center; gap: 6px; color: #8196a2; background: transparent; font-size: 11px; }
+  .overview-strip { position: relative; height: 75px; margin: 0 22px 0 106px; border-bottom: 1px solid var(--line); }
+  .overview-strip .density { height: 48px; top: 10px; gap: 4px; }
+  .overview-strip .playhead { top: 5px; bottom: 5px; }
+  .overview-strip .playhead:before { top: 37px; }
+  .overview-strip .playhead:after { content: "2177年5月19日"; top: -1px; font-size: 10px; }
+  .overview-label { position: absolute; left: 22px; top: 23px; color: #617986; font-size: 10px; letter-spacing: 1px; }
+  .lanes { padding: 7px 22px 0; }
+  .lane { position: relative; height: 63px; display: grid; grid-template-columns: 84px 1fr; align-items: center; border-bottom: 1px solid rgba(174,207,226,.07); }
+  .lane:last-child { border-bottom: 0; }
+  .lane-name { color: #7f929e; font-size: 11px; }
+  .lane-name small { display: block; margin-top: 4px; color: #4f6572; font-size: 9px; }
+  .lane-track { position: relative; height: 100%; }
+  .lane-line { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(142,177,191,.12); }
+  .lane-node { position: absolute; top: 50%; transform: translate(-50%,-50%); display: flex; align-items: center; gap: 7px; }
+  .lane-node:after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #c79a5d; border: 2px solid #f0c680; box-shadow: 0 0 12px rgba(231,182,109,.25); }
+  .lane-node span { padding: 6px 9px; border-radius: 7px; color: #cbbca7; background: rgba(231,182,109,.07); border: 1px solid rgba(231,182,109,.12); font-size: 10px; white-space: nowrap; }
+  .lane-node.cyan:after { background: #58b9c7; border-color: #9cecf2; box-shadow: 0 0 12px rgba(114,219,231,.25); }
+  .lane-node.cyan span { color: #a9d9df; background: rgba(114,219,231,.06); border-color: rgba(114,219,231,.12); }
+  .lane-node.muted:after { background: #647e8e; border-color: #a2b8c3; box-shadow: none; }
+  .lane-node.muted span { color: #91a5b0; background: rgba(145,165,176,.05); border-color: var(--line); }
+  .lane-current { position: absolute; left: 90%; top: 0; bottom: 0; width: 1px; background: rgba(114,219,231,.28); }
+  .ai-drawer {
+    position: absolute; z-index: 30; right: 0; top: 0; bottom: 0; width: 492px;
+    display: flex; flex-direction: column; background: linear-gradient(160deg, rgba(20,33,46,.985), rgba(12,23,33,.99));
+    border-left: 1px solid rgba(151,207,224,.17); box-shadow: -30px 0 90px rgba(0,0,0,.48), inset 1px 0 rgba(255,255,255,.025);
+    opacity: 0; transform: translateX(30px); pointer-events: none; transition: .35s cubic-bezier(.2,.8,.2,1);
+  }
+  .ai-head { height: 78px; flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--line); }
+  .ai-orb { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--cyan); background: var(--cyan-soft); border: 1px solid rgba(114,219,231,.18); box-shadow: 0 0 28px rgba(114,219,231,.08); }
+  .ai-title { font-size: 15px; font-weight: 550; }
+  .ai-title small { display: block; color: #6d8390; font-size: 10px; font-weight: 400; margin-top: 4px; }
+  .ai-head-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .session { color: #8297a4; font-size: 11px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; }
+  .close { color: #718692; background: transparent; font-size: 22px; font-weight: 300; }
+  .ai-context { flex: 0 0 auto; padding: 16px 22px 4px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .context-label { color: #5f7583; font-size: 10px; margin-right: 2px; }
+  .context-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 7px; color: #91b8c1; background: rgba(114,219,231,.055); border: 1px solid rgba(114,219,231,.1); font-size: 10px; }
+  .context-chip .icon { width: 12px; height: 12px; }
+  .conversation { flex: 1; min-height: 0; padding: 20px 22px; overflow: hidden; }
+  .message { margin-bottom: 20px; }
+  .message-meta { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: #6e8592; font-size: 10px; }
+  .message-meta .dot { width: 5px; height: 5px; border-radius: 50%; background: #66808f; }
+  .message.user .message-body { margin-left: 34px; padding: 13px 15px; border-radius: 13px 13px 4px 13px; color: #d7e4e9; background: rgba(80,113,131,.15); border: 1px solid rgba(159,190,204,.1); font-size: 13px; line-height: 1.75; }
+  .message.ai .message-meta { color: #78bec7; }
+  .message.ai .message-meta .dot { background: var(--cyan); box-shadow: 0 0 7px rgba(114,219,231,.5); }
+  .message.ai .message-body { color: #b7c7d0; font-size: 13px; line-height: 1.85; }
+  .proposal { margin-top: 14px; border-radius: 14px; overflow: hidden; background: rgba(27,42,54,.7); border: 1px solid rgba(231,182,109,.16); box-shadow: inset 0 1px rgba(255,255,255,.035); }
+  .proposal-head { display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .proposal-head span { color: var(--amber); font-size: 10px; letter-spacing: 1px; }
+  .proposal-head small { margin-left: auto; color: #637a87; font-size: 9px; }
+  .proposal-body { padding: 14px; }
+  .proposal-type { color: #768d99; font-size: 10px; margin-bottom: 6px; }
+  .proposal h3 { margin: 0 0 12px; font-size: 15px; font-weight: 550; color: #e6e1d8; }
+  .proposal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .field { padding: 8px 9px; border-radius: 8px; background: rgba(4,12,19,.24); }
+  .field small { display: block; color: #5f7582; font-size: 9px; margin-bottom: 4px; }
+  .field span { color: #aebec6; font-size: 11px; }
+  .proposal-note { margin: 12px 0 0; color: #647b88; font-size: 10px; line-height: 1.6; }
+  .proposal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--line); background: rgba(5,13,21,.16); }
+  .btn-secondary { height: 32px; padding: 0 12px; border-radius: 8px; color: #91a5b0; background: transparent; border: 1px solid var(--line); font-size: 11px; }
+  .btn-accept { height: 32px; padding: 0 14px; border-radius: 8px; color: #151a1b; background: linear-gradient(135deg, #e9c489, #cfa15f); font-size: 11px; font-weight: 600; box-shadow: inset 0 1px rgba(255,255,255,.3); }
+  .composer { flex: 0 0 auto; margin: 0 18px 18px; padding: 12px 13px 10px; border-radius: 14px; background: rgba(24,39,52,.82); border: 1px solid rgba(149,195,212,.15); box-shadow: inset 0 1px rgba(255,255,255,.035), 0 10px 30px rgba(0,0,0,.15); }
+  .composer-placeholder { color: #6d838f; font-size: 12px; line-height: 1.6; min-height: 42px; }
+  .composer-foot { display: flex; align-items: center; color: #526976; font-size: 9px; }
+  .send { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: #c8f7fa; background: rgba(64,157,172,.28); border: 1px solid rgba(114,219,231,.18); }
+  .send .icon { width: 14px; }
+  body[data-state="timeline"] .stage { transform: translateY(-70px) scale(.98); filter: brightness(.62) saturate(.8); }
+  body[data-state="timeline"] .time-dock, body[data-state="timeline"] .map-tools, body[data-state="timeline"] .view-tools { opacity: 0; }
+  body[data-state="timeline"] .chronicle { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  body[data-state="timeline"] .event-preview { opacity: 1; transform: translateY(0); }
+  body[data-state="ai"] .stage { transform: translateX(-105px) scale(1.035); filter: brightness(.64) saturate(.8); }
+  body[data-state="ai"] .ai-drawer { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  body[data-state="ai"] .index-button, body[data-state="ai"] .map-caption { opacity: .45; }
+</style>
+</head>
+<body data-state="default">
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M4 5.5 9 3l6 3 5-2.5v15L15 21l-6-3-5 2.5z"/><path d="M9 3v15M15 6v15"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+  <symbol id="i-index" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 4v16M12 8h4M12 12h4M12 16h3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4zM22 2 11 13"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="terrain"></div>
+  <div class="map-color"></div>
+  <div class="map-grid"></div>
+  <svg class="routes" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="routeWarm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e7b66d" stop-opacity=".08"/><stop offset=".45" stop-color="#e7b66d" stop-opacity=".65"/><stop offset="1" stop-color="#72dbe7" stop-opacity=".18"/></linearGradient>
+      <filter id="routeGlow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <path d="M590 500 C670 450 730 470 805 455 S970 430 1030 460 S1110 520 1160 550" fill="none" stroke="url(#routeWarm)" stroke-width="1.5" stroke-dasharray="4 8" filter="url(#routeGlow)"/>
+    <path d="M735 270 C720 350 680 380 640 440" fill="none" stroke="#e7b66d" stroke-opacity=".18" stroke-width="1" stroke-dasharray="2 8"/>
+  </svg>
+  <div class="pin north"><i class="pin-dot"></i><div class="pin-label">北境要塞<small>边境 · 要塞</small></div></div>
+  <div class="pin village warm"><i class="pin-dot"></i><div class="pin-label">林尘的村子<small>序章发生地</small></div></div>
+  <div class="pin linchen person"><i class="pin-dot"></i><div class="pin-label">林尘<small>当前在场</small></div></div>
+  <div class="pin shanghai"><i class="pin-dot"></i><div class="pin-label">上海</div></div>
+  <div class="pin base"><i class="pin-dot"></i><div class="pin-label">统合局基地</div></div>
+</div>
+<div class="noise"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark"><svg class="icon"><use href="#i-atlas"/></svg></div>
+    <div>
+      <div class="brand-kicker">世界档案</div>
+      <div class="book">《最终武装》<span>/</span><em>活舆图</em></div>
+    </div>
+    <div class="stats">4 地点 · 5 事件 · 11 实体</div>
+  </div>
+  <div class="top-actions">
+    <div class="search"><svg class="icon"><use href="#i-search"/></svg><span>搜索人物、地点或事件</span><kbd>Ctrl K</kbd></div>
+    <button class="btn"><svg class="icon"><use href="#i-plus"/></svg>记录</button>
+    <button class="btn btn-ai"><svg class="icon"><use href="#i-spark"/></svg>AI 共创</button>
+  </div>
+</header>
+
+<button class="index-button"><svg class="icon"><use href="#i-index"/></svg>世界索引<small>11</small></button>
+<div class="mode-chip">此刻此地 · 世界状态已同步</div>
+<div class="map-caption"><strong>2177 年 · 东部大陆</strong>地形视图 / 2.5D</div>
+
+<div class="map-tools">
+  <button class="tool"><svg class="icon"><use href="#i-layers"/></svg>图层</button>
+  <div class="tool-divider"></div>
+  <button class="tool active"><svg class="icon"><use href="#i-cube"/></svg>2.5D</button>
+  <button class="tool">平面</button>
+  <div class="tool-divider"></div>
+  <button class="tool"><svg class="icon"><use href="#i-plus"/></svg></button>
+  <button class="tool" style="font-size:18px">−</button>
+</div>
+<div class="view-tools"><button class="compass" title="全图"><svg class="icon"><use href="#i-expand"/></svg></button><button class="compass" title="重置视角"><svg class="icon"><use href="#i-compass"/></svg></button></div>
+
+<section class="time-dock">
+  <button class="play"><svg class="icon"><use href="#i-play"/></svg></button>
+  <div><div class="now-label">此刻</div><div class="now-date">2177年5月19日</div><div class="now-sub">第一章 · 窗外还有 3 件事件</div></div>
+  <div class="mini-timeline">
+    <div class="density" data-density="default"></div>
+    <div class="rail"></div>
+    <i class="event-dot" style="left:48%"></i><i class="event-dot" style="left:58%"></i><i class="event-dot" style="left:74%"></i>
+    <div class="playhead"></div>
+    <div class="date-labels"><span>22日</span><span>25日</span><span>28日</span><strong>5月</strong><span>5日</span><span>9日</span><span>13日</span><span>17日</span><span>21日</span></div>
+  </div>
+  <div class="dock-actions"><span class="range">30 天</span><button class="expand">编年展开<svg class="icon" style="transform:rotate(180deg)"><use href="#i-chevron"/></svg></button></div>
+</section>
+
+<div class="event-preview">
+  <div class="eyebrow">选中事件 · 未公开暗线</div>
+  <h3>北境寒潮较往年提前</h3>
+  <p>以当前时间为切片，地图已同步显示事件相关地点与在场人物。</p>
+  <div class="meta"><span>5月19日</span><span>北境要塞</span><span>仅作者可见</span></div>
+</div>
+
+<section class="chronicle">
+  <div class="chronicle-head">
+    <button class="play"><svg class="icon"><use href="#i-play"/></svg></button>
+    <div class="chronicle-title">编年史<small>拖动时间，世界随故事演进</small></div>
+    <div class="chronicle-range">2177年4月22日 — 5月21日</div>
+    <div class="range-tabs"><span>7 天</span><span class="active">30 天</span><span>1 年</span><span>全局</span></div>
+    <button class="collapse">收起<svg class="icon"><use href="#i-chevron"/></svg></button>
+  </div>
+  <div class="overview-label">事件密度</div>
+  <div class="overview-strip"><div class="density" data-density="large"></div><div class="playhead"></div></div>
+  <div class="lanes">
+    <div class="lane"><div class="lane-name">故事事件<small>5 件</small></div><div class="lane-track"><div class="lane-line"></div><div class="lane-current"></div><div class="lane-node" style="left:42%"><span>北境寒潮提前</span></div><div class="lane-node" style="left:61%"><span>长老旧怨被提及</span></div><div class="lane-node" style="left:74%"><span>序章 · 抵达村子</span></div></div></div>
+    <div class="lane"><div class="lane-name">人物轨迹<small>当前在场 3 人</small></div><div class="lane-track"><div class="lane-line"></div><div class="lane-current"></div><div class="lane-node cyan" style="left:48%"><span>林尘离开北境</span></div><div class="lane-node cyan" style="left:74%"><span>林尘抵达村子</span></div></div></div>
+    <div class="lane"><div class="lane-name">地点变化<small>4 处</small></div><div class="lane-track"><div class="lane-line"></div><div class="lane-current"></div><div class="lane-node muted" style="left:42%"><span>北境要塞</span></div><div class="lane-node muted" style="left:68%"><span>商路开启</span></div><div class="lane-node muted" style="left:86%"><span>统合局基地</span></div></div></div>
+  </div>
+</section>
+
+<aside class="ai-drawer">
+  <div class="ai-head">
+    <div class="ai-orb"><svg class="icon"><use href="#i-spark"/></svg></div>
+    <div class="ai-title">AI 共创 · 世界设定<small>先商量，逐项确认后才写入</small></div>
+    <div class="ai-head-actions"><div class="session">会话 1</div><button class="close">×</button></div>
+  </div>
+  <div class="ai-context"><span class="context-label">当前上下文</span><span class="context-chip"><svg class="icon"><use href="#i-clock"/></svg>2177年5月19日</span><span class="context-chip"><svg class="icon"><use href="#i-pin"/></svg>林尘的村子</span></div>
+  <div class="conversation">
+    <div class="message user"><div class="message-meta"><i class="dot"></i>你</div><div class="message-body">北境的冬天为什么一年比一年来得早？帮我把这条暗线理顺。</div></div>
+    <div class="message ai"><div class="message-meta"><i class="dot"></i>AI 共创</div><div class="message-body">可以先把「寒潮提前」设为一条尚未公开的世界事件，再让两位长老的旧怨与它保持间接关联。下面只新增一条事件，不改写既有设定。</div></div>
+    <div class="proposal">
+      <div class="proposal-head"><span>待确认提案 01</span><small>仅预览 · 尚未写入</small></div>
+      <div class="proposal-body">
+        <div class="proposal-type">新增世界事件</div><h3>北境寒潮较往年提前</h3>
+        <div class="proposal-fields"><div class="field"><small>发生时间</small><span>2177年5月19日</span></div><div class="field"><small>关联地点</small><span>北境要塞</span></div><div class="field"><small>可见范围</small><span>仅作者可见</span></div><div class="field"><small>影响</small><span>新增 1 条事件</span></div></div>
+        <p class="proposal-note">采纳后，地图与时间轴会同步高亮这一变化。</p>
+      </div>
+      <div class="proposal-actions"><button class="btn-secondary">继续修改</button><button class="btn-accept">采纳提案</button></div>
+    </div>
+  </div>
+  <div class="composer"><div class="composer-placeholder">继续商量，或告诉 AI 要改哪一项……</div><div class="composer-foot">Enter 发送 · Shift + Enter 换行<button class="send"><svg class="icon"><use href="#i-send"/></svg></button></div></div>
+</aside>
+
+<script>
+  const state = new URLSearchParams(location.search).get('state') || 'default';
+  document.body.dataset.state = state;
+  const heights = [4,7,5,10,6,4,8,13,7,5,4,9,6,12,17,8,5,7,11,20,12,8,16,25,13,9,18,29,19,11,7,14,22,12,8,17,26,16,10,6,9,5];
+  document.querySelectorAll('[data-density]').forEach((el) => {
+    heights.forEach((h, i) => {
+      const bar = document.createElement('i');
+      bar.style.height = (el.dataset.density === 'large' ? h * 1.55 : h) + 'px';
+      if ([14,19,23,27,32,36].includes(i)) bar.classList.add('warm');
+      el.appendChild(bar);
+    });
+  });
+</script>
+</body>
+</html>

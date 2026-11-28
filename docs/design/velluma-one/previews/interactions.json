@@ -1,0 +1,157 @@
+[
+  {
+    "name": "initial_writing_light",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "theme_to_dark",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "theme_to_light",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "outline_opens",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "chapter_select_closes_and_updates",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "toast_stack_capped",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_opens_without_layout_shift",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "assistant_memory_tab",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "escape_closes_assistant",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_hold",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_accept",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_discard_restore_visible",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ghost_tab_keyboard_accept",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "focus_enters",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "focus_escape_exits",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "command_opens_and_focuses",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "command_executes_world",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "world_location_detail",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "world_detail_escape",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "style_sample_switch",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "style_fitting_output",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "version_modal",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "version_created",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "restore_confirmation",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "restore_safe_copy",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "binding_export_complete",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "reduced_motion_toggle",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "settings_escape",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "ctrl_k_opens_command",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "modal_focus_restored",
+    "passed": true,
+    "detail": true
+  },
+  {
+    "name": "no_horizontal_overflow_after_flow",
+    "passed": true,
+    "detail": true
+  }
+]

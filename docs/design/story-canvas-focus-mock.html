@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: file:; base-uri 'none'; form-action 'none'" />
+  <title>Velluma · 当前场聚焦 UX 原型</title>
+  <style>
+    :root {
+      --bg: #edf3fa;
+      --panel: #f9fbfe;
+      --paper: #fff;
+      --well: #f1f5fa;
+      --line: #dbe4ef;
+      --line-soft: #e9eff6;
+      --ink: #182538;
+      --muted: #718096;
+      --faint: #94a3b7;
+      --accent: #246be8;
+      --accent-soft: #eaf1ff;
+      --mint: #147c72;
+      --mint-soft: #e8f5f2;
+      --warn: #9a6717;
+      --warn-soft: #fff7e7;
+      --shadow: 0 12px 36px rgba(33, 56, 88, .08);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      color: var(--ink);
+      background: var(--bg);
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+    }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible {
+      outline: 2px solid #72a2f7;
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+    .app { height: 100%; display: flex; flex-direction: column; }
+    .topbar {
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 22px;
+      background: rgba(249, 251, 254, .96);
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
+    .brand-mark {
+      width: 28px; height: 28px; display: grid; place-items: center;
+      color: white; background: #1d3553; border-radius: 8px; font-size: 13px;
+    }
+    .book-title { color: var(--muted); font-size: 13px; }
+    .prototype-tag {
+      padding: 2px 8px; border: 1px solid #bfd0ed; border-radius: 99px;
+      color: #536d96; background: #f2f6fd; font-size: 11px;
+    }
+    .view-switch { margin-left: auto; display: flex; gap: 4px; padding: 3px; background: var(--well); border-radius: 99px; }
+    .view-switch button {
+      border: 0; border-radius: 99px; padding: 5px 13px; background: transparent; color: var(--muted);
+    }
+    .view-switch button.active { background: white; color: var(--ink); box-shadow: 0 1px 4px rgba(30, 50, 80, .08); }
+    .demo-tools { display: flex; align-items: center; gap: 8px; }
+    .tool-button, .soft-button {
+      border: 1px solid var(--line); border-radius: 8px; background: white; color: #42536b; padding: 6px 10px;
+    }
+    .tool-button[aria-pressed="true"] { color: var(--accent); border-color: #9dbcf5; background: var(--accent-soft); }
+    .stage-frame {
+      flex: 1;
+      min-height: 0;
+      width: min(1180px, calc(100% - 40px));
+      margin: 20px auto;
+      display: flex;
+      transition: width .2s ease;
+    }
+    .stage-frame.preview-narrow { width: min(720px, calc(100% - 28px)); }
+    .scene-stage {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .scene-head { padding: 16px 22px 0; background: white; }
+    .scene-title-row { display: flex; align-items: flex-start; gap: 12px; }
+    .scene-title { min-width: 0; flex: 1; }
+    .scene-title h1 { margin: 0; font: 650 20px/1.3 "Microsoft YaHei", sans-serif; }
+    .scene-title p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .scene-state { color: var(--mint); background: var(--mint-soft); border-radius: 99px; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+    .direction-summary {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      background: #f6f8fc;
+      border: 1px solid var(--line-soft);
+      border-radius: 10px;
+    }
+    .direction-flow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; }
+    .direction-clause { min-width: 0; }
+    .direction-clause small { display: block; color: var(--faint); font-size: 10px; letter-spacing: .04em; }
+    .direction-clause span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #36465c; }
+    .direction-arrow { color: #8ba0bb; flex: none; }
+    .text-button { border: 0; padding: 3px 5px; background: transparent; color: var(--accent); }
+    .text-button.muted { color: var(--muted); }
+    .steps-wrap { padding: 11px 0 13px; }
+    .steps-caption { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; color: var(--muted); font-size: 11px; }
+    .steps-caption::after { content: ""; height: 1px; flex: 1; background: var(--line-soft); }
+    .steps-list { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 1px 1px 3px; scrollbar-width: thin; }
+    .step-chip {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 210px;
+      padding: 5px 9px;
+      color: #4d5e74;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .step-chip .num { color: #8da0b8; font-size: 10px; }
+    .step-chip .chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .step-chip.active { color: var(--accent); border-color: #9bbbf2; background: var(--accent-soft); }
+    .add-step { flex: none; border: 0; background: transparent; color: var(--accent); padding: 5px; font-size: 12px; }
+    .inline-editor {
+      margin: 10px 0 13px;
+      padding: 12px;
+      border: 1px solid #c7d7ee;
+      border-radius: 10px;
+      background: #f7faff;
+    }
+    .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .editor-field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; }
+    .editor-field input, .editor-field textarea {
+      width: 100%;
+      padding: 8px 9px;
+      color: var(--ink);
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      resize: vertical;
+    }
+    .editor-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .primary-button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 15px;
+      color: white;
+      background: var(--accent);
+      box-shadow: 0 3px 9px rgba(36, 107, 232, .2);
+    }
+    .primary-button:disabled { opacity: .5; cursor: default; }
+    .step-detail { margin-top: 8px; }
+    .step-detail__top { display: flex; align-items: flex-start; gap: 10px; }
+    .step-detail__copy { flex: 1; min-width: 0; }
+    .step-detail__copy strong { display: block; margin-bottom: 3px; }
+    .step-detail__copy p { margin: 0; color: #55667c; }
+    .step-visual { margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .step-visual summary { width: max-content; color: var(--accent); cursor: pointer; }
+    .step-visual p { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid var(--line); }
+    .work-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line-soft); }
+    .outline-pane {
+      flex: 0 0 272px;
+      min-height: 0;
+      padding: 18px 16px;
+      overflow-y: auto;
+      background: #f5f8fc;
+      border-right: 1px solid var(--line-soft);
+    }
+    .outline-section + .outline-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .outline-label { display: block; margin-bottom: 5px; color: var(--faint); font-size: 10px; letter-spacing: .06em; }
+    .outline-section p { margin: 0; color: #4b5d73; font-size: 12px; }
+    .outline-steps { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+    .outline-step {
+      display: grid;
+      grid-template-columns: 24px 1fr;
+      gap: 5px;
+      padding: 6px;
+      text-align: left;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: #43556d;
+      font-size: 12px;
+    }
+    .outline-step:hover, .outline-step.active { background: #e9f0fb; color: var(--accent); }
+    .outline-step .num { color: var(--faint); font-size: 10px; }
+    .outline-pane .step-detail__top { flex-wrap: wrap; }
+    .outline-pane .step-detail__copy { flex-basis: 100%; }
+    .outline-pane .step-detail__top .text-button { margin-left: 0; padding-left: 0; }
+    .outline-pane .editor-grid { grid-template-columns: 1fr; }
+    .steps-list::-webkit-scrollbar { height: 4px; }
+    .steps-list::-webkit-scrollbar-thumb { background: #c8d4e3; border-radius: 99px; }
+    .steps-list::-webkit-scrollbar-track { background: transparent; }
+    .manuscript-pane { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; background: #fbfcfe; }
+    .manuscript { width: min(680px, calc(100% - 64px)); margin: 0 auto; padding: 30px 0 100px; }
+    .manuscript-kicker { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; color: var(--muted); font-size: 11px; }
+    .manuscript-paper { padding: 4px 0; }
+    .manuscript-paper p {
+      position: relative;
+      margin: 0 0 1.25em;
+      font: 16px/2.05 "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+      letter-spacing: .02em;
+    }
+    .manuscript-paper p.has-hint { padding-right: 20px; }
+    .hint-anchor {
+      position: absolute;
+      right: -3px;
+      top: .55em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #d6a141;
+    }
+    .inline-hint {
+      margin: -4px 0 20px;
+      padding: 10px 12px;
+      color: #675536;
+      background: var(--warn-soft);
+      border-left: 3px solid #dfbd72;
+      border-radius: 0 8px 8px 0;
+      font-size: 12px;
+    }
+    .inline-hint strong { display: block; margin-bottom: 3px; color: var(--warn); }
+    .inline-hint p { margin: 0 0 5px; font: inherit; letter-spacing: 0; }
+    .inline-hint blockquote { margin: 5px 0; color: #857657; }
+    .inline-hint__actions { display: flex; gap: 10px; }
+    .scene-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      background: rgba(255, 255, 255, .97);
+      border-top: 1px solid var(--line-soft);
+      box-shadow: 0 -6px 18px rgba(32, 52, 80, .035);
+    }
+    .scene-actions .secondary { border: 0; background: transparent; color: #52647b; padding: 6px 8px; }
+    .scene-actions .danger { color: #a06137; }
+    .action-spacer { flex: 1; }
+    .hint-toggle { position: relative; }
+    .hint-count { margin-left: 3px; color: var(--warn); font-size: 11px; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      z-index: 20;
+      padding: 8px 14px;
+      color: white;
+      background: rgba(24, 37, 56, .92);
+      border-radius: 9px;
+      box-shadow: 0 8px 20px rgba(20, 35, 55, .2);
+    }
+    .map-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background-color: #eaf1f8;
+      background-image: radial-gradient(#cbd7e5 1px, transparent 1px);
+      background-size: 22px 22px;
+      box-shadow: var(--shadow);
+    }
+    .map-note { position: absolute; left: 22px; top: 18px; color: var(--muted); }
+    .map-note strong { display: block; color: var(--ink); font-size: 17px; }
+    .map-note span { font-size: 12px; }
+    .story-node {
+      position: absolute;
+      width: 230px;
+      padding: 16px;
+      text-align: left;
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      box-shadow: 0 7px 18px rgba(39, 61, 91, .06);
+    }
+    .story-node.current { left: 43%; top: 34%; border: 2px solid #75a5f3; }
+    .story-node.previous { left: 10%; top: 38%; opacity: .76; }
+    .story-node.next { right: 7%; top: 38%; opacity: .76; }
+    .story-node small { color: var(--muted); }
+    .story-node h2 { margin: 8px 0 6px; font-size: 16px; }
+    .story-node p { margin: 0; color: #596a80; font-size: 12px; }
+    .story-node .enter-node { margin-top: 12px; width: 100%; }
+    .map-connector { position: absolute; top: 48%; height: 2px; width: 18%; background: #a9b9cc; }
+    .map-connector.a { left: 27%; }
+    .map-connector.b { right: 24%; }
+    .design-note {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      z-index: 30;
+      width: min(340px, calc(100vw - 28px));
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .design-note summary { width: max-content; margin-left: auto; padding: 4px 8px; background: white; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+    .design-note div { margin-top: 6px; padding: 10px 12px; background: white; border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); }
+    .design-note p { margin: 0 0 6px; }
+    .preview-narrow .outline-pane { display: none; }
+    .preview-narrow .pin-button { display: none; }
+    .preview-narrow .scene-head { padding: 13px 14px 0; }
+    .preview-narrow .direction-flow { align-items: flex-start; flex-direction: column; gap: 5px; }
+    .preview-narrow .direction-arrow { display: none; }
+    .preview-narrow .direction-clause span { white-space: normal; }
+    .preview-narrow .manuscript { width: calc(100% - 38px); padding-top: 20px; }
+    .preview-narrow .editor-grid { grid-template-columns: 1fr; }
+    .preview-narrow .scene-actions { padding: 9px 12px; flex-wrap: wrap; }
+    .preview-narrow .scene-actions .secondary:nth-of-type(n+4) { display: none; }
+    @media (max-width: 850px) {
+      .book-title, .prototype-tag { display: none; }
+      .topbar { padding: 8px 12px; gap: 8px; }
+      .demo-tools { gap: 4px; }
+      .stage-frame { width: calc(100% - 20px); margin: 10px auto; }
+      .outline-pane { display: none; }
+      .pin-button { display: none; }
+      .direction-flow { align-items: flex-start; flex-direction: column; gap: 5px; }
+      .direction-arrow { display: none; }
+      .direction-clause span { white-space: normal; }
+      .manuscript { width: calc(100% - 38px); }
+    }
+    @media (max-width: 560px) {
+      .brand { display: none; }
+      .view-switch { margin-left: 0; }
+      .demo-tools { margin-left: auto; }
+      .tool-button { padding: 5px 7px; font-size: 12px; }
+      .scene-title h1 { font-size: 17px; }
+      .scene-state { display: none; }
+      .scene-head { padding: 12px 12px 0; }
+      .direction-summary { align-items: flex-start; }
+      .manuscript-paper p { font-size: 15px; }
+      .editor-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">V</span><span>Velluma</span></div>
+      <span class="book-title">明日投诉系统 · 第 1 章</span>
+      <span class="prototype-tag">UX 原型 · 不连接数据</span>
+      <nav class="view-switch" aria-label="工作视图">
+        <button id="mapTab" type="button" aria-pressed="false">故事地图</button>
+        <button id="sceneTab" class="active" type="button" aria-pressed="true">当前场</button>
+      </nav>
+      <div class="demo-tools">
+        <button id="pinButton" class="tool-button pin-button" type="button" aria-pressed="false" title="在中央工作区左侧固定完整提纲">固定提纲</button>
+        <button id="narrowButton" class="tool-button" type="button" aria-pressed="false" title="模拟较窄的工作窗口">窄屏预览</button>
+      </div>
+    </header>
+
+    <main class="stage-frame" id="stageFrame">
+      <section class="map-stage" id="mapView" aria-label="故事地图" hidden>
+        <div class="map-note"><strong>故事地图</strong><span>多节点时只负责总览；点击当前场进入聚焦工作区。</span></div>
+        <article class="story-node previous"><small>第 1 场 · 已写</small><h2>例行交接</h2><p>主角开始早班，接手前一夜的投诉记录。</p></article>
+        <div class="map-connector a"></div>
+        <article class="story-node current">
+          <small>第 2 场 · 候选尚未收下</small>
+          <h2>投诉数据被篡改</h2>
+          <p>发现异常投诉 → 开始怀疑系统被操纵</p>
+          <button class="primary-button enter-node" id="enterScene" type="button">进入当前场</button>
+        </article>
+        <div class="map-connector b"></div>
+        <article class="story-node next"><small>下一步建议</small><h2>日志服务器的快照</h2><p>主角决定绕过前台，追查原始记录。</p></article>
+      </section>
+
+      <section class="scene-stage" id="sceneView" aria-label="当前场聚焦工作区">
+        <header class="scene-head">
+          <div class="scene-title-row">
+            <div class="scene-title"><h1>投诉数据被篡改</h1><p>第 2 场 · 已确认方向 · AI 候选尚未收下</p></div>
+            <span class="scene-state">正文优先</span>
+          </div>
+
+          <div class="direction-summary">
+            <div class="direction-flow">
+              <div class="direction-clause"><small>发生什么</small><span id="summaryText">主角发现一条不可能存在的投诉记录，时间戳来自未来，且涉及尚未入职的员工。</span></div>
+              <span class="direction-arrow">→</span>
+              <div class="direction-clause"><small>造成什么变化</small><span id="changeText">系统可信度受质疑，主角开始怀疑系统本身或有人预谋操纵。</span></div>
+            </div>
+            <button class="text-button" id="editDirection" type="button" aria-expanded="false">改方向</button>
+          </div>
+
+          <div id="directionEditor" class="inline-editor" hidden>
+            <div class="editor-grid">
+              <label class="editor-field">发生什么<textarea id="summaryInput" rows="2"></textarea></label>
+              <label class="editor-field">造成什么变化<textarea id="changeInput" rows="2"></textarea></label>
+            </div>
+            <div class="editor-actions">
+              <button class="primary-button" id="saveDirection" type="button">保存方向</button>
+              <button class="text-button" id="cancelDirection" type="button">取消</button>
+              <button class="text-button muted" type="button" data-demo-toast="精细控制在真实设计中仍然默认折叠。">精细控制</button>
+            </div>
+          </div>
+
+          <div class="steps-wrap">
+            <div class="steps-caption"><span>内部提纲</span><span>默认只看顺序；点一步才展开</span></div>
+            <div class="steps-list" id="stepsList" aria-label="内部步骤"></div>
+            <div id="stepDetailHost" class="step-detail" hidden></div>
+          </div>
+        </header>
+
+        <div class="work-body">
+          <aside class="outline-pane" id="outlinePane" aria-label="固定的当前场提纲" hidden>
+            <section class="outline-section">
+              <span class="outline-label">方向</span>
+              <p id="outlineSummary"></p>
+              <p id="outlineChange" style="margin-top:8px"></p>
+              <button class="text-button" type="button" data-edit-direction>改方向</button>
+            </section>
+            <section class="outline-section">
+              <span class="outline-label">内部步骤</span>
+              <div class="outline-steps" id="outlineSteps"></div>
+            </section>
+            <div id="outlineStepDetail" class="step-detail" hidden></div>
+          </aside>
+
+          <div class="manuscript-pane">
+            <article class="manuscript">
+              <div class="manuscript-kicker"><span>候选正文 · 可直接修改</span><span>1282 字</span></div>
+              <div class="manuscript-paper" id="manuscriptPaper" contenteditable="true" spellcheck="false" aria-label="候选正文">
+                <p id="p0">投诉工单的编号跳了一下，从 4471 直接跳到 4479。周砚把滚动条拉回去，又拉下来。中间那七条没了。</p>
+                <p id="p1">他点开筛选栏，把日期范围改成“全部”，回车。列表刷新的那两秒，他端起杯子喝了口水，水是凉的。结果出来，总数还是 4479，缺的号段没补上。</p>
+                <p id="p2">隔壁工位的陈迟正在拆一包饼干，塑料袋撕得响。周砚没抬头：“你那边能看见 4472 到 4478 吗？”</p>
+                <p id="p3">“什么？”</p>
+                <p id="p4">陈迟把椅子挪过来，手掌在鼠标上盖了一下，像是怕他把记录碰没了。两个人对着同一块屏幕，谁都没先说话。</p>
+                <p id="p5">周砚重新按时间排序。最上面那条投诉创建于 2027 年 1 月 14 日，投诉人叫许澄，工号 0917。他认识这个名字，却不认识这个工号——人力资源昨天刚发过她的入职预告。</p>
+                <p id="p6">他打开员工目录，输入 0917。页面说查无此人。再输入许澄，系统只给出一条尚未启用的档案。</p>
+                <p id="p7">陈迟低声说：“先把工号记下来。别用系统查了，手写。”</p>
+                <p id="p8">周砚没有回答。他看着那条记录后面的“自动归档”，第一次意识到，前端列表里消失的七条投诉，也许并不等于数据库里消失了。</p>
+                <p id="p9">他把查询权限切成只读，点进日志快照。加载圈转起来的时候，陈迟把饼干袋折好，推到了桌角。</p>
+              </div>
+              <div id="inlineHints" aria-live="polite"></div>
+            </article>
+          </div>
+        </div>
+
+        <footer class="scene-actions">
+          <button class="primary-button" type="button" data-demo-toast="原型：这里会收下当前场，不自动写下一场。">收下这一场</button>
+          <button class="secondary" type="button" data-demo-toast="原型：重写只产生新候选，不覆盖正文。">重写</button>
+          <button class="secondary" type="button" data-demo-toast="原型：收紧只处理当前场。">收紧</button>
+          <button class="secondary" type="button" data-demo-toast="原型：放慢只处理当前场。">放慢</button>
+          <button class="secondary danger" type="button" data-demo-toast="原型：放弃候选不会影响已确认方向。">放弃候选</button>
+          <span class="action-spacer"></span>
+          <button class="text-button hint-toggle" id="hintToggle" type="button" aria-expanded="false">AI 提示<span class="hint-count">4 条</span></button>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <details class="design-note">
+    <summary>原型操作说明</summary>
+    <div>
+      <p>① 默认只有方向摘要、步骤标题与正文。</p>
+      <p>② 点「改方向」或某个步骤：一次只展开一个编辑对象。</p>
+      <p>③ 点「固定提纲」：宽屏下提纲在中央左侧常驻，正文仍可对照。</p>
+      <p>④ 点「AI 提示」：提示就近出现在相关段落后，不堆在正文前。</p>
+      <p>⑤ 点「窄屏预览」：提纲收回顶部摘要，不切换成三个页签。</p>
+    </div>
+  </details>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script>
+    const state = {
+      view: 'scene',
+      pinned: false,
+      narrow: false,
+      selectedStep: null,
+      editingStep: false,
+      hintsOpen: false,
+      direction: {
+        summary: '主角发现一条不可能存在的投诉记录，时间戳来自未来，且涉及尚未入职的员工。',
+        change: '系统可信度受质疑，主角开始怀疑系统本身或有人预谋操纵。',
+      },
+      steps: [
+        { title: '例行查看后台投诉记录', summary: '主角登录投诉系统后台，按日常流程浏览最新投诉条目。', action: '手指滑动鼠标滚轮，目光扫过列表。', focus: '整齐排列的投诉记录' },
+        { title: '发现异常记录', summary: '一条投诉记录的时间戳显示为未来日期，且投诉对象是一位查无此人的员工。', action: '滚动突然停住，凑近屏幕。', focus: '异常时间戳和员工姓名栏' },
+        { title: '反复核对与困惑', summary: '主角刷新页面、比对员工数据库，确认记录并非显示错误，但无法解释来源。', action: '快速敲击键盘，切换窗口，来回比对。', focus: '从困惑转向不安' },
+        { title: '系统界面的沉默压迫', summary: '屏幕冷光映在主角脸上，后台其他记录依旧正常，唯独这一条像异物般存在。', action: '其他记录整齐滚动，异常记录静止不动。', focus: '异常与正常数据的对比' },
+        { title: '对系统可信度的动摇', summary: '主角靠向椅背，意识到这可能是漏洞或人为操纵，对系统的信任开始出现裂痕。', action: '视线仍锁定屏幕，一只手无意识握紧鼠标。', focus: '眼神从专注变为警惕' },
+      ],
+    }
+
+    const $ = (id) => document.getElementById(id)
+    const stageFrame = $('stageFrame')
+    const sceneView = $('sceneView')
+    const mapView = $('mapView')
+    const stepDetailHost = $('stepDetailHost')
+    const outlineStepDetail = $('outlineStepDetail')
+    let toastTimer = null
+
+    function toast(message) {
+      clearTimeout(toastTimer)
+      $('toast').textContent = message
+      $('toast').hidden = false
+      toastTimer = setTimeout(() => { $('toast').hidden = true }, 2300)
+    }
+
+    function setView(view) {
+      state.view = view
+      const isScene = view === 'scene'
+      sceneView.hidden = !isScene
+      mapView.hidden = isScene
+      $('sceneTab').classList.toggle('active', isScene)
+      $('mapTab').classList.toggle('active', !isScene)
+      $('sceneTab').setAttribute('aria-pressed', String(isScene))
+      $('mapTab').setAttribute('aria-pressed', String(!isScene))
+      $('pinButton').disabled = !isScene
+      $('narrowButton').disabled = !isScene
+    }
+
+    function renderDirection() {
+      $('summaryText').textContent = state.direction.summary
+      $('changeText').textContent = state.direction.change
+      $('outlineSummary').textContent = state.direction.summary
+      $('outlineChange').textContent = '→ ' + state.direction.change
+    }
+
+    function stepDetailMarkup(step, index) {
+      return `
+        <div class="inline-editor">
+          <div class="step-detail__top">
+            <div class="step-detail__copy">
+              <strong>${String(index + 1).padStart(2, '0')} · ${escapeHtml(step.title)}</strong>
+              <p>${escapeHtml(step.summary)}</p>
+            </div>
+            <button class="text-button" type="button" data-step-edit>${state.editingStep ? '收起编辑' : '改这一步'}</button>
+            <button class="text-button muted" type="button" data-step-close>收起</button>
+          </div>
+          <details class="step-visual">
+            <summary>动作 / 画面</summary>
+            <p>${escapeHtml(step.action)}<br>画面重点：${escapeHtml(step.focus)}</p>
+          </details>
+          <div class="editor-grid" data-step-fields ${state.editingStep ? '' : 'hidden'} style="margin-top:10px">
+            <label class="editor-field">这一步<input data-field="title" value="${escapeAttr(step.title)}"></label>
+            <label class="editor-field">说明<input data-field="summary" value="${escapeAttr(step.summary)}"></label>
+            <label class="editor-field">可见动作<input data-field="action" value="${escapeAttr(step.action)}"></label>
+            <label class="editor-field">画面重点<input data-field="focus" value="${escapeAttr(step.focus)}"></label>
+          </div>
+          <div class="editor-actions" data-step-save-row ${state.editingStep ? '' : 'hidden'}>
+            <button class="primary-button" type="button" data-step-save>保存这一步</button>
+            <button class="text-button" type="button" data-step-cancel>取消</button>
+          </div>
+        </div>`
+    }
+
+    function renderSteps() {
+      $('stepsList').innerHTML = state.steps.map((step, i) => `
+        <button class="step-chip ${state.selectedStep === i ? 'active' : ''}" type="button" data-step="${i}" aria-pressed="${state.selectedStep === i}">
+          <span class="num">${String(i + 1).padStart(2, '0')}</span><span class="chip-title">${escapeHtml(step.title)}</span>
+        </button>`).join('') + '<button class="add-step" type="button" data-add-step>＋ 加一步</button>'
+
+      $('outlineSteps').innerHTML = state.steps.map((step, i) => `
+        <button class="outline-step ${state.selectedStep === i ? 'active' : ''}" type="button" data-step="${i}" aria-pressed="${state.selectedStep === i}">
+          <span class="num">${String(i + 1).padStart(2, '0')}</span><span>${escapeHtml(step.title)}</span>
+        </button>`).join('')
+
+      stepDetailHost.hidden = true
+      outlineStepDetail.hidden = true
+      if (state.selectedStep !== null) {
+        const host = state.pinned && !state.narrow ? outlineStepDetail : stepDetailHost
+        host.innerHTML = stepDetailMarkup(state.steps[state.selectedStep], state.selectedStep)
+        host.hidden = false
+      }
+    }
+
+    function renderPin() {
+      $('pinButton').setAttribute('aria-pressed', String(state.pinned))
+      $('pinButton').textContent = state.pinned ? '取消固定' : '固定提纲'
+      $('outlinePane').hidden = !(state.pinned && !state.narrow && state.view === 'scene')
+      renderSteps()
+    }
+
+    function renderNarrow() {
+      stageFrame.classList.toggle('preview-narrow', state.narrow)
+      $('narrowButton').setAttribute('aria-pressed', String(state.narrow))
+      $('narrowButton').textContent = state.narrow ? '退出窄屏' : '窄屏预览'
+      renderPin()
+    }
+
+    function openDirectionEditor() {
+      $('summaryInput').value = state.direction.summary
+      $('changeInput').value = state.direction.change
+      $('directionEditor').hidden = false
+      $('editDirection').setAttribute('aria-expanded', 'true')
+      $('summaryInput').focus()
+    }
+
+    function closeDirectionEditor() {
+      $('directionEditor').hidden = true
+      $('editDirection').setAttribute('aria-expanded', 'false')
+    }
+
+    function selectStep(index) {
+      if (state.selectedStep === index) {
+        state.selectedStep = null
+        state.editingStep = false
+      } else {
+        state.selectedStep = index
+        state.editingStep = false
+      }
+      renderSteps()
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+    }
+    function escapeAttr(value) { return escapeHtml(value) }
+
+    const hints = [
+      { after: 'p0', kind: '信息变化', text: '正文补充了“自动归档后前端不再显示”的具体机制。', evidence: '归档之后前端就不显示了' },
+      { after: 'p5', kind: '重大新事件', text: '正文新增了“有人手动修改创建时间”的推断，以及追查日志快照的行动。', evidence: '我去找日志服务器的快照' },
+      { after: 'p4', kind: '重要新人物', text: '陈迟参与排查并主导后续行动，原方向没有提到这位同事。', evidence: '隔壁工位的陈迟正在拆一包饼干' },
+      { after: 'p7', kind: '物件状态', text: '工号 0917 被要求手写记录，不再用系统查询。', evidence: '别用系统查了，手写' },
+    ]
+
+    function renderHints() {
+      document.querySelectorAll('.inline-hint, .hint-anchor').forEach((el) => el.remove())
+      document.querySelectorAll('.manuscript-paper p.has-hint').forEach((el) => el.classList.remove('has-hint'))
+      $('hintToggle').setAttribute('aria-expanded', String(state.hintsOpen))
+      $('hintToggle').innerHTML = `${state.hintsOpen ? '收起批注' : 'AI 提示'}<span class="hint-count">4 条</span>`
+      if (!state.hintsOpen) return
+      // 提示就近放到相关段落后，而不是在正文前再堆一叠卡。
+      ;[...hints].reverse().forEach((hint) => {
+        const paragraph = $(hint.after)
+        paragraph.classList.add('has-hint')
+        const anchor = document.createElement('span')
+        anchor.className = 'hint-anchor'
+        anchor.setAttribute('aria-hidden', 'true')
+        paragraph.appendChild(anchor)
+        const note = document.createElement('aside')
+        note.className = 'inline-hint'
+        note.innerHTML = `<strong>${hint.kind}</strong><p>${hint.text}</p><blockquote>「${hint.evidence}」</blockquote><div class="inline-hint__actions"><button class="text-button" data-ignore-hint>忽略提示</button><button class="text-button" data-revert-hint>改回原方向</button></div>`
+        note.querySelector('[data-ignore-hint]').addEventListener('click', () => { note.remove(); paragraph.classList.remove('has-hint'); anchor.remove(); toast('原型：只收起这条提示，不改正文。') })
+        note.querySelector('[data-revert-hint]').addEventListener('click', () => toast('原型：会产生一个改回原方向的新候选，不直接覆盖。'))
+        paragraph.insertAdjacentElement('afterend', note)
+      })
+    }
+
+    $('mapTab').addEventListener('click', () => setView('map'))
+    $('sceneTab').addEventListener('click', () => setView('scene'))
+    $('enterScene').addEventListener('click', () => setView('scene'))
+    $('pinButton').addEventListener('click', () => { state.pinned = !state.pinned; renderPin() })
+    $('narrowButton').addEventListener('click', () => { state.narrow = !state.narrow; renderNarrow() })
+    $('editDirection').addEventListener('click', () => $('directionEditor').hidden ? openDirectionEditor() : closeDirectionEditor())
+    document.querySelector('[data-edit-direction]').addEventListener('click', openDirectionEditor)
+    $('cancelDirection').addEventListener('click', closeDirectionEditor)
+    $('saveDirection').addEventListener('click', () => {
+      state.direction.summary = $('summaryInput').value.trim() || state.direction.summary
+      state.direction.change = $('changeInput').value.trim() || state.direction.change
+      renderDirection()
+      closeDirectionEditor()
+      toast('方向摘要已更新；正文仍停在原位置。')
+    })
+
+    function delegatedStepAction(event) {
+      const stepButton = event.target.closest('[data-step]')
+      if (stepButton) { selectStep(Number(stepButton.dataset.step)); return }
+      if (event.target.closest('[data-add-step]')) { toast('原型：新步骤会追加到提纲末尾，暂不展开正文编辑器。'); return }
+      if (event.target.closest('[data-step-close]')) { state.selectedStep = null; state.editingStep = false; renderSteps(); return }
+      if (event.target.closest('[data-step-edit]')) { state.editingStep = !state.editingStep; renderSteps(); return }
+      if (event.target.closest('[data-step-cancel]')) { state.editingStep = false; renderSteps(); return }
+      if (event.target.closest('[data-step-save]')) {
+        const host = state.pinned && !state.narrow ? outlineStepDetail : stepDetailHost
+        const step = state.steps[state.selectedStep]
+        host.querySelectorAll('[data-field]').forEach((input) => { step[input.dataset.field] = input.value.trim() })
+        state.editingStep = false
+        renderSteps()
+        toast('这一步已更新；其他步骤仍保持紧凑。')
+      }
+    }
+    $('stepsList').addEventListener('click', delegatedStepAction)
+    $('outlineSteps').addEventListener('click', delegatedStepAction)
+    stepDetailHost.addEventListener('click', delegatedStepAction)
+    outlineStepDetail.addEventListener('click', delegatedStepAction)
+    $('hintToggle').addEventListener('click', () => { state.hintsOpen = !state.hintsOpen; renderHints() })
+    document.querySelectorAll('[data-demo-toast]').forEach((button) => button.addEventListener('click', () => toast(button.dataset.demoToast)))
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      if (!$('directionEditor').hidden) closeDirectionEditor()
+      state.selectedStep = null
+      state.editingStep = false
+      state.hintsOpen = false
+      renderSteps()
+      renderHints()
+    })
+
+    renderDirection()
+    renderSteps()
+    renderHints()
+  </script>
+</body>
+</html>
