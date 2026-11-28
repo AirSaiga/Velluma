@@ -1,5 +1,5 @@
 # Velluma - NLE-ADF Loop 1: Outline Self-Check
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 """
 Loop 1：大纲层 3-pass 自检。
 

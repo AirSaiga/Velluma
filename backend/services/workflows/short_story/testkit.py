@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """短篇测试共用夹具基建（真实 SQLite 临时库 + LLM 桩形态）。
 

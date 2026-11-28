@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 候选事件抽取组件（W4 写作→世界回流的生产端）
 """

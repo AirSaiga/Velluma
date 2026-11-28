@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """作者长文本智能入册：按语义边界切片，再逐段自动分拣场景。
 

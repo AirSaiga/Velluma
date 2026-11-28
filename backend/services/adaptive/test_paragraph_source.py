@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - NLE-ADF 3.0 段落取源测试
 """2026-08-25 事故回归：挂件/感知锚定到已删除的旧事实。

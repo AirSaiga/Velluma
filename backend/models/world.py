@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """世界内核层：world_* 全家（事件源/意图/呈现/地点/实体/关系/候选池/模型缓存）。
 

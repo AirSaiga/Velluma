@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """端点：/system/cliches + /books/{id}/cliche-exemptions —— 系统陈词库与本书豁免。"""
 from __future__ import annotations

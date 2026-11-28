@@ -8,7 +8,7 @@
 注意：mock LLMResult 时使用 .content 字段（call_llm_with_usage 返回类型实际字段名）。
 """
 # Velluma - BS-ADF slot_renderer tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 from unittest.mock import patch, MagicMock, AsyncMock

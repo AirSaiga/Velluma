@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 
 """==== UX 重构地基 · 对比度验证（docs/design/ux-redesign/00-foundation.md 附录 A）====

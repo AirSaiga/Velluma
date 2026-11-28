@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """对话式设定工坊：协议层（target×action 封闭矩阵 + JSON 解析 + 一次纠正重试）。
 

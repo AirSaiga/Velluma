@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - A 流回响相关性门测试（2026-09-11 排毒批「前情强买强卖」）
 """召回硬门槛：结构化前情按实体名命中≠语境相关——共享词（≥2 字）≥2 个

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: PolyForm-Shield-1.0.0
 // Copyright (C) 2026 Velluma Contributors
 /**
  * 保字排版解析器对拍测试（docs/design/ux-redesign/09-ai-view-redesign.md §5.5）。

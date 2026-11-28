@@ -5,7 +5,7 @@ Loop 1 状态矛盾闸门整章裸奔。修复后：空输出/废卡/异常都�
 保留旧卡 + 显式记 result.degraded（phase=state_tracker，含段号）。
 """
 # Velluma - BS-ADF state card degraded tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 from types import SimpleNamespace

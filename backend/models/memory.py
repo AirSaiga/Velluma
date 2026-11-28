@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """记忆系统层：MemoryChunk —— RAG 检索的向量基石（pgvector 1536 维）。"""
 from datetime import datetime, timezone

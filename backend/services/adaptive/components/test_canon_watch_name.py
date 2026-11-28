@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - canon_watch 出场判定形状修复单测（2026-08-26 实测事故）
 """出场提醒形状事故回归锁：

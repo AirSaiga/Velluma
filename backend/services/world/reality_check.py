@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - provenance 信封与现实校验（B5 · docs/world-kernel-foundation.md §4 不变量 5/10）
 """派生物的可再生成性与真实性检验。

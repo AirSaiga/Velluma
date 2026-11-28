@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 读者清单与开章卡单测（01 下一阶段 M1/M2）
 """两面「镜子」的行为契约（docs/next-phase/01-opening-card-and-reader-ledger.md）：

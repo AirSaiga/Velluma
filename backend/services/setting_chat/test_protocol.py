@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """协议层测试：envelope 解析 / extra=forbid / ≤25 / 矩阵 / key 唯一 /
 一次纠正重试 / 二次失败降级（LLM 全 mock，零真实调用）。

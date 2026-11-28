@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """B3 · 用量可见单测：generation_runs 聚合（纯函数 + 端点级 stub db）。
 
@@ -11,7 +11,7 @@
 - 路由注册路径正确（防手滑改错路径静默 404）
 """
 # Velluma - usage route tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 from datetime import datetime

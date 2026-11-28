@@ -14,7 +14,7 @@
   （防提示语当走向污染渲染 prompt）；source 字段 to_dict/from_dict 往返
 """
 # Velluma - DDE decision_set tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 import json

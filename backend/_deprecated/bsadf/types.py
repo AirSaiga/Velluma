@@ -18,7 +18,7 @@ BS-ADF 引擎核心数据结构（瘦身版，22 → 13+ 字段）。
      但字段名与 ADF 兼容（SegmentResult 输出形状一致）。
 """
 # Velluma - BS-ADF Engine Types
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 from dataclasses import dataclass, field
 from typing import List

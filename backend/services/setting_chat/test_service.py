@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """端到端流程测试（routes→service→validator→applier，LLM 全 mock）：
 发言→提案→校验→预览→采纳（世界复合变更 / outline / style / expectation /

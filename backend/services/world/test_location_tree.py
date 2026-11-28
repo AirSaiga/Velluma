@@ -1,5 +1,5 @@
 # Velluma - 地点树（内部构造）单测
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """location_tree.py / 速记匹配 / prompt 名单的纯函数对拍（docs/reports/location-interior.md）。
 

@@ -178,7 +178,7 @@ GET /api/books/{book_id}/world/fact-check
 
 前端测试只放 `src/**/__tests__/**`，覆盖 API 类型/纯逻辑和结果展示所需的分支；不新增 jsdom 依赖。
 
-所有测试 LLM 全 mock（本版原则上应零 LLM 调用）。新 Python 文件使用两行 AGPL SPDX 头。不得删除 `backend/services/workflows/conftest.py`。
+所有测试 LLM 全 mock（本版原则上应零 LLM 调用）。新 Python 文件使用两行 PolyForm Shield SPDX 头。不得删除 `backend/services/workflows/conftest.py`。
 
 ## 9. 交付验收
 

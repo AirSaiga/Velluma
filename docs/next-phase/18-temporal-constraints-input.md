@@ -200,6 +200,6 @@ npm run build
 - 先查 `git status` 与目标文件，保留大量既有未提交修改；
 - 不 reset、不 checkout、不全仓格式化、不清理他人文件、不擅自提交；
 - 不读取或外发 `model_config.json`；
-- 新 Python 文件使用两行 AGPL SPDX 头，不删除 `backend/services/workflows/conftest.py`；
+- 新 Python 文件使用两行 PolyForm Shield SPDX 头，不删除 `backend/services/workflows/conftest.py`；
 - 不启动替代 Web 服务，不修改 DSH 配置；
 - 若实际源码与本文冲突，先回到用户确认，不自行扩大范围。

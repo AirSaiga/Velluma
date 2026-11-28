@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![Vue.js](https://img.shields.io/badge/Vue-3.4-green.svg)](https://vuejs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109-red.svg)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-informational.svg)](LICENSE)
 
 ---
 
@@ -521,6 +521,6 @@ Electron 会自动重试连接（最多 10 次）。若仍失败：
 
 ## 许可证
 
-本项目基于 [AGPL-3.0](LICENSE) 开源。
+本项目**源码公开**，采用 [PolyForm Shield License 1.0.0](LICENSE)：可以自由阅读、运行、修改，用它写自己的小说（含商业出版）不受限制；**唯一禁止**的是把本项目或其修改版做成与作者竞争的产品或服务。授权范围、常见问题与商用许可联系方式见 [LICENSING.md](LICENSING.md)。
 
 Copyright (C) 2026 Velluma Project Contributors.

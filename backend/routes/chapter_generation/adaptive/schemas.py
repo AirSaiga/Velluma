@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """NLE-ADF 3.0 自适应路由的请求/响应模型（纯 schema，无业务逻辑）。"""
 from __future__ import annotations

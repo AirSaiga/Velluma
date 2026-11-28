@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """端点：heartbeat —— 作者状态心跳（调度器触发 + 快照/挂件/走向卡/感知带）。
 

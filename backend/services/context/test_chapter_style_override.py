@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 章级文风特例卡消费接通（Phase 4）单测
 """章级 StyleCard 整卡覆盖语义单测。

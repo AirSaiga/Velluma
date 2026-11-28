@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """event_scout 候选去重单测（A5a，mock LLM——不连真实 LLM/DB）。
 
@@ -17,7 +17,7 @@
 - 规格化失败计数（02 修缮 P6）：normalize_draft 抛异常不再静默——计数带出
 """
 # Velluma - event_scout dedup tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 import json

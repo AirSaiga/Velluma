@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: AGPL-3.0-or-later
+﻿# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """apply 事务测试：拓扑排序 / append-only / 原子性 / 并发 409 / 部分采纳
 / 依赖闭包（C）/ 显式空集 422（B）。SQLite 临时库，LLM 零调用。

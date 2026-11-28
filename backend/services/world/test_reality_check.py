@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - provenance 与现实校验测试（B5 · 不变量 5/10）
 """信封确定性（同参同哈希）+ 脏派生物必须被抓到（注入谎言回查 fold）。"""

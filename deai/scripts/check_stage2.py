@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """阶段2检查：data/facts_seed.txt 事实卡合规 + scripts/make_bad_good_prompt.md 模板完整性。
 

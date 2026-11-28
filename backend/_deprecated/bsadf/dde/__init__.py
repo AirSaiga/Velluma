@@ -15,4 +15,4 @@ DDE（Director Decision Engine，导演决策引擎）—— 章节级剧情分�
 业务场景：enable_dde=True（默认）时 Track A/B 都生效；无岔路自动放行是常态。
 """
 # Velluma - DDE (Director Decision Engine) package
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.

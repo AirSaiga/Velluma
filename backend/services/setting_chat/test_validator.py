@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """校验器/引用解析测试：§6 规则矩阵逐规则 fatal/warning 定级 + 引用三态。
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """模型配置预设（presets 节）单测——CONFIG_PATH 打桩到临时文件（同 test_pricing 契约）。
 

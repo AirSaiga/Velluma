@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - NLE-ADF 3.0 挂件就近生发单测
 """2026-08-25 就近铁律回归：挂件是「下一屏」的画面，不是章末预告。

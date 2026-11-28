@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """短篇一次性交付——prompt 装配（独立于 ADF/stitch 编排，只复用块渲染层）。
 

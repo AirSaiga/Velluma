@@ -18,7 +18,7 @@ DDE（Director Decision Engine，导演决策引擎）核心数据结构（章�
   Pydantic 供 API 边界），字段一一对应。
 """
 # Velluma - DDE (Director Decision Engine) Types
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 from dataclasses import dataclass, field
 from typing import Dict, List

@@ -1,5 +1,5 @@
 # Velluma - 地点树工具（内部构造 · docs/reports/location-interior.md）
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """
 地点层级（parent_id 自引用树）的纯函数工具，路由 / 速记解析 / prompt 共用。

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """POST /system/test-model 对拍：各槽位失败原文完整回传（model_info.*_error），LLM 全 mock。
 

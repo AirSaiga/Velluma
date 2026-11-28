@@ -11,7 +11,7 @@
      验证的是"暂停点 / 恢复点 / debug_info 契约"，而非渲染质量（后者在 P1.4 测）。
 """
 # Velluma - BS-ADF Track B tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 from datetime import datetime, timedelta

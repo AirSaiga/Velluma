@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 自动阅读预算闸（read_budget）单测
 """预算闸行为契约（2026-08-25 战略定稿「系统自己去读」的成本护栏）：

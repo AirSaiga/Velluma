@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - NLE-ADF 3.0 走向卡活性 + severity 分级校对单测（P0 治理）
 """2026-08-25 治理计划（docs/reports/adaptive-assist-hardening.md）P0 两项的对拍：

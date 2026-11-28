@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """图服务对拍（真实 SQLite 临时库，零 LLM）：建图 / changes 事务 / 视野与结构版本
 分离 / 一致化 / 重排·拆合·删除的正文 CAS 与快照 / 旧数据导入 / 导出净化。

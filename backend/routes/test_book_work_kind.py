@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """作品类型 API 与旧数据迁移：短篇单篇正文、长篇分章，显式选择不可被覆盖。"""
 import asyncio

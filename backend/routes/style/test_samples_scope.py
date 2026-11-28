@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 全局笔迹库 scope 字段路由契约（2026-09 重设计批）。
 """对拍口径（FakeRepo 桩不连库，与 test_samples_favorite.py 同边界，

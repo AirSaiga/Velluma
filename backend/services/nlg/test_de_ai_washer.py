@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """de_ai_washer 单测——去 AI 味洗涤编排（唯一含 LLM I/O 的 NLG 模块）。
 

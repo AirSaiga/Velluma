@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - Intent 仓储（B2 · docs/world-kernel-foundation.md §3）
 """统一意图存储的读合并层（双读过渡期唯一读口）。

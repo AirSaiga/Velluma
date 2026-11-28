@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """书籍级备份 / 还原 / 删除清理——书架「备份 → 删除 → 还原」闭环的服务层。
 

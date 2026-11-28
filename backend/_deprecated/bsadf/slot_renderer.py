@@ -24,7 +24,7 @@ BS-ADF 引擎 Phase 4c：槽位渲染器。
 - backend.services.observability.run_recorder.RunRecorder（计量）
 """
 # Velluma - BS-ADF slot_renderer
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import logging
 from typing import List, Optional, Tuple

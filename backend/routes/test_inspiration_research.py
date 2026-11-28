@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """POST /api/inspiration/research 路由对拍；服务全 mock，零网络与真实 LLM。"""
 from fastapi import FastAPI

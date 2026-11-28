@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 容错 JSON 解析工具
 """LLM 输出常带 ```json 包裹或前后缀文本，此模块提供容错解析。"""

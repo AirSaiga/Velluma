@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """生成观测层：GenerationTask / GenerationRun / QualityReport（双层审计报告）。"""
 from datetime import datetime, timezone

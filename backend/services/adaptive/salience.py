@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 热层显著性引擎（B7 · docs/world-cognition-architecture.md §4）
 """注意力窗：三族信号 × 段距指数衰减 + 六槽配额（纯代码，参数个位数）。

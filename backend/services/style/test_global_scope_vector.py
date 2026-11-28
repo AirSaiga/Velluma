@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 全局笔迹库向量流对拍（假 repo + 假 embedding——SQLite 跑不了
 # cosine 编译，与 test_scene_hint.py 同边界，不连 LLM/DB）

@@ -24,7 +24,7 @@ DDE 槽位突变器（SlotMutator，章节级剧情分叉版）。
 依赖项：BeatSlotCard、ChapterDecisionSet、UserChoices
 """
 # Velluma - DDE slot_mutator
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import logging
 from typing import List, Optional

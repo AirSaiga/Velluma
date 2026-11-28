@@ -206,6 +206,6 @@ DELETE /api/short-story/runs/{run_id}/scenes/{scene_id}/revision
 
 - 先查 git status 与目标文件，保留既有未提交修改；
 - 不 reset/checkout/全仓格式化/擅自提交；
-- 新 Python 文件使用两行 AGPL SPDX 头，不删除 workflows/conftest.py；
+- 新 Python 文件使用两行 PolyForm Shield SPDX 头，不删除 workflows/conftest.py；
 - 不读取或外发 model_config.json，不启动替代 Web 服务，不修改 DSH 配置；
 - 现状与设计冲突时先收窄并说明，不静默扩大范围。

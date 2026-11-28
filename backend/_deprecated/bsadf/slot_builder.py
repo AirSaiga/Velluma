@@ -13,7 +13,7 @@ BS-ADF Phase 4a：槽位卡生成（SLOT_BUILD）。
 注意：本模块纯算法，enrich_slots（LLM 扩写）单独在 P1.4 加入。
 """
 # Velluma - BS-ADF slot_builder
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import json
 import logging

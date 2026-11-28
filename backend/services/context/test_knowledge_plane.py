@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 知识检索平面一期单测（docs/knowledge-retrieval-plane.md）
 """knowledge_plane 的行为锁：条目化/选择器/时态渲染/逃逸阀/零变化契约。

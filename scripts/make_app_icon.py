@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 """应用图标占位图生成器。
 
 ⚠ 换图标不需要跑本脚本：唯一图标源是 frontend/electron/app-icon.png，

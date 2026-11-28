@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """全局 prompt 版本号（prompt 治理加固 F2d · docs/next-phase/06-prompt-governance-hardening.md）。
 

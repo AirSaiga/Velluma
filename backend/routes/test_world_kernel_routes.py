@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - AI Novel Writing Assistant
 # Copyright (C) 2026 Velluma Project Contributors
@@ -7,7 +7,7 @@
 # it under the terms of the GNU Affero General Public License as published
 # by the Free Software Foundation, either version 3 of the License, or
 # (at your option) any later version.
-# AGPL-3.0
+# PolyForm Shield 1.0.0
 """世界内核路由冒烟（2026-08-28 审计回归锁）。
 
 背景：backfill_depictions / list_digest 曾裸用 `select(...)` 而模块无导入，

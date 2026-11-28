@@ -2,6 +2,7 @@
   "name": "velluma",
   "private": true,
   "version": "0.1.0",
+  "license": "PolyForm-Shield-1.0.0",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -68,6 +69,14 @@
       {
         "from": "../backend",
         "to": "backend"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../LICENSING.md",
+        "to": "LICENSING.md"
       }
     ],
     "win": {

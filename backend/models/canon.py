@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """Canon 真相层：CanonNode / CanonEdge（作者脑中世界的叙事知识图谱）及类型常量。"""
 from datetime import datetime, timezone

@@ -1,6 +1,6 @@
 # Velluma AI 小说写作助手 - Agent 开发指南
 
-AI 驱动的长篇小说写作桌面应用（FastAPI + Vue3 + Electron）。许可证：AGPL-3.0。
+AI 驱动的长篇小说写作桌面应用（FastAPI + Vue3 + Electron）。许可证：PolyForm Shield 1.0.0（源码公开，禁止竞品商用）。
 
 > **引擎现状**：后端生成设施——**NLE-ADF 3.0 自适应流**（`/adaptive/*`，**前端默认且是未来唯一主线**）；**BS-ADF 已整体归档** `backend/_deprecated/`（2026-08-19，涌现抽取迁出为 `services/adaptive/emergent_facts.py`）；**ADF**（V3.2，引擎本体保留但前端已无 UI 入口）；**Refinery 已拔除**（2026-09-12：手术原语迁 `services/text_surgery/`，读者反馈收编 `/adaptive/reader-feedback`）。
 >
@@ -282,7 +282,7 @@ LLM/Embedding/代理实际配置来源（schema 见 `backend/core/model_config.p
 
 ## 代码规范
 
-**Python**：新 `.py` 必须加 AGPL-3.0 许可证头，统一 SPDX 短形式两行（`# SPDX-License-Identifier: AGPL-3.0-or-later` + `# Copyright (C) 2026 Velluma Contributors`），插在 shebang/coding 声明之后（`_deprecated/` 豁免），存量漏网跑 `python scripts/add_license_headers.py` 幂等补齐，CI 有非阻断计数告警。LLM 调用用 tenacity 指数退避重试；流式错误发 error 帧+done 帧；Windows asyncio 无害连接错误已在 `main.py` 注册静默处理器。注释风格：模块顶用 `====`/`----` 分段，关键逻辑前标设计意图，副作用标 `副作用：`/`警示：`。
+**Python**：新 `.py` 必须加 PolyForm Shield 1.0.0 许可证头，统一 SPDX 短形式两行（`# SPDX-License-Identifier: PolyForm-Shield-1.0.0` + `# Copyright (C) 2026 Velluma Contributors`），插在 shebang/coding 声明之后（`_deprecated/` 豁免），存量漏网跑 `python scripts/add_license_headers.py` 幂等补齐，CI 有非阻断计数告警。LLM 调用用 tenacity 指数退避重试；流式错误发 error 帧+done 帧；Windows asyncio 无害连接错误已在 `main.py` 注册静默处理器。注释风格：模块顶用 `====`/`----` 分段，关键逻辑前标设计意图，副作用标 `副作用：`/`警示：`。
 
 **TypeScript 前端分层**（依赖方向）：
 ```

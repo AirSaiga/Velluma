@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - AI Novel Writing Assistant
 # Copyright (C) 2026 Velluma Project Contributors
@@ -25,7 +25,7 @@
 - 路由注册（防手滑 404；端点挂 usage 路由=前缀 /api，路径语义为书级）
 """
 # Velluma - collab events clear tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 import json

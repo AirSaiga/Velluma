@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - Intent 双读往返测试（B2 · docs/reports/world-kernel-construction-plan.md §3）
 """往返等价 + 幂等迁移 + 去重合并的锁定（迁移风险最高步的护栏）。

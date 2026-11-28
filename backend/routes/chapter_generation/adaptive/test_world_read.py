@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - auto-read/read-entities 端点锚纪律单测（02 候选回流修缮 P6）
 """read-entities 失败不写幂等锚——保留重试资格（与 auto_read 事件阶段同纪律）。

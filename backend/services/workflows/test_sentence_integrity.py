@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """sentence_integrity 单测：残句扫描（高精确度正则）+ 定点修复流程（mock LLM）。
 
@@ -6,7 +6,7 @@
 （缺动词）；正常中文句子必须零误报（宁漏勿误）。
 """
 # Velluma - sentence_integrity tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 from types import SimpleNamespace

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """先后约束共享纯函数对拍（docs/next-phase/18-temporal-constraints-input.md §4.2 / §4.3）。
 

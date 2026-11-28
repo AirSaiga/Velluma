@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 词法在场兜底 + 事件参与者三级匹配单测（约束治理一期 · 数据缺口 B6）
 """

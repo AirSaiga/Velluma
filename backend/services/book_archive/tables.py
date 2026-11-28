@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """书籍级数据表注册表——备份导出 / 导入还原 / 删除清理共用的
 「哪些表属于一本书、如何圈出某本书的行」唯一权威。

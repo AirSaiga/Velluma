@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """A5c · 收件箱积压提醒单测（P5 docs/reports/foundation-hardening.md §3.2）。
 
@@ -9,7 +9,7 @@
  判定逻辑在此锁死；端点级装配走既有 GUI 手动验证路径。）
 """
 # Velluma - world inbox hint tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 import uuid

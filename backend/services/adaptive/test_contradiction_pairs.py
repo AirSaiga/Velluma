@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - NLE-ADF 3.0 矛盾词对检测单测（2026-08-29「不知所云」重写）
 """旧 _has_contradiction 裸子串查单字对（活/死、有/无、左手/右手、年轻/老）

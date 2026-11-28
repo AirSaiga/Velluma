@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """端点：stitch-ghost —— 幽灵草稿缝合续写（SSE 五模式 stitch/continue/burst/open/outline）。
 

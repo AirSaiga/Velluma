@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """图结构纯函数对拍（设计 04 §2.4 / §3.1「图结构」）：正式路径要求边与两端
 均 approved；proposed 节点/边不进路径；自指/成环/多起点歧义只报告；创作前沿

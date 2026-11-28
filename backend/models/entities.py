@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """实体层：Character / CharacterRelationship / Asset 及章级绑定与地图坐标中间表。"""
 from datetime import datetime, timezone

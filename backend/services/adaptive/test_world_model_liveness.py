@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - NLE-ADF 3.0 层 1 事实活性 + 画布取源单测
 """2026-08-25 加固回归：画布即事实源贯穿世界模型读取侧。

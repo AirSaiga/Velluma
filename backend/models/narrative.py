@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """叙事主体层：Book / Chapter / StoryBeat / SceneIntent / PlotLedger（伏笔·期待账本）。"""
 from datetime import datetime, timezone

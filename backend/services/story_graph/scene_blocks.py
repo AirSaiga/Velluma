@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """故事画布——场景块（稳定场景身份）纯函数：解析 / 定位 / 追加 / 替换 / 净化。
 

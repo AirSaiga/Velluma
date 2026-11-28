@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """
 运行级全流程 trace 日志（JSONL，实时追加）。
@@ -33,7 +33,7 @@
 LLM 调用 × 数 KB prompt/响应 ≈ 数百 KB），属预期，定期清理即可。
 """
 # Velluma - run trace logger
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import contextvars
 import json

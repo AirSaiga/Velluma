@@ -1,5 +1,5 @@
 # Velluma - NLE-ADF Stepping Runtime Tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 """_SteppingRun 状态机单元测试。"""
 
 import asyncio

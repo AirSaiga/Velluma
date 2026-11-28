@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """文本手术原语包（2026-09-12 写后检查收敛 · Phase A 自 services/refinery 抽迁）。
 

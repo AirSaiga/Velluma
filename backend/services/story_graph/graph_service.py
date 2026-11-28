@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """故事画布——图 IO 与事务：建图 / changes / view / 一致化 / 快照 / 导入 / 导出。
 

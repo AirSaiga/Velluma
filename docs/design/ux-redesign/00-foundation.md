@@ -494,7 +494,7 @@ ModalShell（现 `features/world/presentation/ModalShell.vue`）**晋升为全�
 ## 附录 A：对比度验证脚本（施工落 `scripts/verify_contrast.py`，跑一次即弃或留 CI 皆可）
 
 ```python
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 def _lin(c):
     c /= 255

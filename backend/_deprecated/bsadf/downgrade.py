@@ -18,7 +18,7 @@ BS-ADF Phase 4d：降级状态机（DOWNGRADE）。
   BS-ADF 降级 = 保留槽位卡作可恢复句柄，作者可 /rerender-beat 单卡重渲染
 """
 # Velluma - BS-ADF downgrade state machine
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import logging
 from typing import Any, Callable, List, Optional, Tuple

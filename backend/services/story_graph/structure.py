@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """故事画布——图结构纯函数（无 IO）：状态枚举、正式路径推导、成环/悬空校验、
 创作前沿、节点字段清洗与快照形态。

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - context_manifest 观测分析（B0.2 · docs/reports/world-kernel-construction-plan.md §1）
 """解析 logs/trace_adaptive_*.jsonl 的 context_manifest 事件，产出观测指标：

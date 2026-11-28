@@ -80,5 +80,5 @@ trace 事件与快照文件——任何历史生成记录可归因到 prompt 版
 | M2 | F2b/c 对拍与双跑 | 人造一处措辞改动→diff 可见；双跑报告含闸门判分；裁决落台账 |
 | M3 | F3 定标 | 校准脚本可跑；出分离度报告→定档或如实记录阻塞；constraint-governance §11.6 同步 |
 
-全程：后端 `pytest backend --ignore=backend/_deprecated -q` 全绿；新 .py 带 AGPL 头；
+全程：后端 `pytest backend --ignore=backend/_deprecated -q` 全绿；新 .py 带 PolyForm Shield SPDX 头；
 测试放被测模块旁；文档同步（AGENTS.md / testing-guide / 本稿状态）。

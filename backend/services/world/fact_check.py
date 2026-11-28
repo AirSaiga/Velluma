@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """可校验叙事事实层 MVP：确定性事实检查（只读 · 零 LLM · 零写入）。
 

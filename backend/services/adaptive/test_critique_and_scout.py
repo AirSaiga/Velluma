@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 完稿审阅窗口 + 世界发现跳过原因单测（P3 治理，2026-08-25）
 """docs/reports/adaptive-assist-hardening.md P3 · C3/C6 的对拍：

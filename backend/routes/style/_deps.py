@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """文风路由的仓储依赖提供者（各子模块端点 Depends 共用）。"""
 from __future__ import annotations

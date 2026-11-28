@@ -35,7 +35,7 @@
 ## 施工纪律（全部硬性）
 
 - 设计稿附录的代码锚点**行号会漂移**，以模块名/函数名 grep 定位为准；
-- 新 `.py` 文件加 AGPL 头（SPDX 两行，格式见 AGENTS.md 代码规范节）；
+- 新 `.py` 文件加 PolyForm Shield SPDX 头（两行，格式见 AGENTS.md 代码规范节）；
 - 后端测试放被测模块旁（`test_*.py`）；前端测试**只放 `src/**/__tests__/`**（放别处会被静默跳过）；
 - 改行为必须同步文档：AGENTS.md、对应 `docs/agent/*.md`、过程叙事进 `docs/incidents/*.md`；
   期次状态登记到 `docs/iteration-roadmap.md`；

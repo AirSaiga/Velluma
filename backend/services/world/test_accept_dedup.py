@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 候选转正重复闸单测（2026-08-26 全书通读实测修复）
 """accept_candidate 重复转正闸 + undo_accept_candidate 单事务撤销（02 候选回流修缮 P2b）的行为契约：

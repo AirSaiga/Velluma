@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - adaptive 观测层停机冲账单测（02 候选回流修缮 P2a）
 """flush_all_adaptive_records / atexit 兜底的行为契约：

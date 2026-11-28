@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 选择器召回金标准评测（B0.3 · docs/reports/world-kernel-construction-plan.md §1）
 """知识平面选择器的 recall/precision 评测（可证伪性验收，WCA §10）。

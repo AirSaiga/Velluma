@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """
 BS-ADF 引擎 prompt 模板。
@@ -15,7 +15,7 @@ BS-ADF 引擎 prompt 模板。
 - 与 adf_prompts.py 平行，复用其反 AI 腔指令文本（import 引用，不复制）。
 """
 # Velluma - BS-ADF prompts
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import json
 from typing import List

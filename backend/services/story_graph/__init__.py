@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """故事画布领域（设计稿 docs/next-phase/21-story-canvas/，契约 docs/agent/story-graph.md）。
 

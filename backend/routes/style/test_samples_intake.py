@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """智能入册路由对拍：长文多段落库、批量向量、默认本书与自动场景。"""
 import asyncio

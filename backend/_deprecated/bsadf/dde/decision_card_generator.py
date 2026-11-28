@@ -24,7 +24,7 @@ DDE 剧情分叉控制器（章节级 DecisionSet 生成器）。
 依赖项：LLM 客户端、dde/types、BeatSlotCard
 """
 # Velluma - DDE decision_card_generator
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import json
 import logging

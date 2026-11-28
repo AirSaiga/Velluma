@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - Fold API 内核不变量测试（B1 · docs/world-kernel-foundation.md §4）
 """不变量 2（折叠纯度）/ 3（模态封闭）/ 4（三轴无默认值）的检验。

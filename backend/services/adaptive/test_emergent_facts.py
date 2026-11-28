@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 涌现抽取失败标记单测（02 候选回流修缮 P6）
 """EmergentFacts.failed 契约：「LLM 失败」与「无涌现」显式区分。

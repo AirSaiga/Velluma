@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """deai 宿主侧单测：运行时闸门对拍 + polish_fragment 保底行为（零 LLM/零网络）。
 

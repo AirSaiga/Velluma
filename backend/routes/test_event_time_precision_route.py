@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """事件 time_precision 录入对拍（docs/next-phase/18-temporal-constraints-input.md M2 §4.4 / §7「时间」行）。
 

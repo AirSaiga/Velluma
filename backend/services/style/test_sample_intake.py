@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """长文本智能入册对拍：语义切片、内容保全、长度上限与逐段场景分拣。"""
 import re

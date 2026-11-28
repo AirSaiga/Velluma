@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - reader 域与负空间测试（B4 · docs/world-kernel-foundation.md §4 不变量 9/11）
 """读者折叠诚实降级 + 戏剧资本差集 + 启发式回填幂等。"""

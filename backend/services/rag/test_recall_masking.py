@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - B3 检索分流去敏对拍（2026-09-13 深水区批）
 """V/B 流去敏 + A 流原文红线（docs 红队报告 Q3 裁定）：

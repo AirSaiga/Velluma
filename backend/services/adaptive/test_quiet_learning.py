@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 学着闭嘴（被拒学习）单测
 """quiet_learning 静音派生单测（2026-08-25 战略定稿）。

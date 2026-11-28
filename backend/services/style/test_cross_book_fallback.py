@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 # Velluma - 全局笔迹库（scope 维度）对拍：补位不抢位 + 零变化 + 卡层隔离
 """取代旧「B4 跨书黄金池冷启动兜底」对拍（2026-09 全局笔迹库重设计批）。

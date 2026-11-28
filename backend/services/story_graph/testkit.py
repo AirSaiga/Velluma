@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """故事画布测试共用夹具（真实 SQLite 临时库 + LLM 桩），复用短故事 testkit 的
 make_stack / FakeResult（同一套沙箱纪律：不建子目录、不碰真实 data/）。"""

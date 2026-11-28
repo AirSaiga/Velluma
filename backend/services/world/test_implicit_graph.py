@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """implicit_graph 单测（docs/reports/implicit-graph-projection-feasibility.md §5 红队四问的机械化）。
 

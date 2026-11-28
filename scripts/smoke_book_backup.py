@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """书级备份「真实库副本」冒烟：data/velluma.db 拷贝一份，走导出→删→还原→行数对拍。
 

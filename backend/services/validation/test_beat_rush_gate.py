@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """2026-09-03 节拍供给分级对拍：卷首致辞过滤 + 抢拍代码闸 + 意图块目的地措辞。
 

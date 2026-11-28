@@ -4,7 +4,7 @@
      emotion 采样、target_word_count 分摊）。LLM enrichment 在 P1.4 单独测。
 """
 # Velluma - BS-ADF slot_builder tests
-# Copyright (C) 2026 Velluma. Licensed under AGPL-3.0.
+# Copyright (C) 2026 Velluma. Licensed under PolyForm Shield 1.0.0.
 
 import asyncio
 import pytest
