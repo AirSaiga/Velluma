@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Velluma Contributors
-"""SQLAlchemy ORM 模型包（Velluma 全部 35 张表的声明式定义）。
+"""SQLAlchemy ORM 模型包（Velluma 全部 42 张表的声明式定义）。
 
 2026-09-11 架构优化批：原单文件 models.py（1773 行）按领域拆为八个子模块，
 本 __init__ 全量 re-export——`from backend.models import X` 消费面零变化。
@@ -11,10 +11,13 @@ relationship 字符串目标在 registry 级解析，与文件布局无关）。
 - narrative.py: Book / Chapter / StoryBeat / SceneIntent / PlotLedger
 - entities.py:  Character / Asset / 关系 / 章级绑定
 - memory.py:    MemoryChunk（RAG 向量）
-- generation.py: GenerationTask / GenerationRun / QualityReport
+- generation.py: GenerationTask / GenerationRun / QualityReport / ShortStoryRun
 - style.py:     文风体系五表
 - canon.py:     Canon 真相层（节点/边/类型常量）
 - world.py:     世界内核 world_* 全家
+- setting_chat.py: 对话式设定工坊 setting_conversations（设计稿 15）
+- story_graph.py: 故事画布 story_graphs / story_nodes / story_edges /
+  story_text_candidates / story_workspace_snapshots（设计稿 21）
 
 ⚠ 新增表请放进对应领域子模块；只 import 单个子模块的脚本需先 `import
 backend.models` 触发全量注册（mapper 才齐）。
@@ -62,6 +65,7 @@ from .memory import (
 from .generation import (
     GenerationTask,
     GenerationRun,
+    ShortStoryRun,
     QualityReport,
 )
 
@@ -130,6 +134,16 @@ from .world import (
     WorldModelORM,
 )
 
+from .setting_chat import SettingConversation
+
+from .story_graph import (
+    StoryEdge,
+    StoryGraph,
+    StoryNode,
+    StoryTextCandidate,
+    StoryWorkspaceSnapshot,
+)
+
 # 跨模块 relationship 挂接（须在全部子模块之后）
 from . import _links as _links  # noqa: F401
 
@@ -153,6 +167,7 @@ __all__ = [
     "PlotLedger",
     "GenerationTask",
     "GenerationRun",
+    "ShortStoryRun",
     # CP2.1 新增
     "ChapterCard",
     "StyleCard",
@@ -207,6 +222,14 @@ __all__ = [
     "WORLD_LOCATION_POINT",
     "WORLD_LOCATION_REGION",
     "WORLD_LOCATION_ROUTE",
+    # 对话式设定工坊（设计稿 15）
+    "SettingConversation",
+    # 故事画布（设计稿 21）
+    "StoryGraph",
+    "StoryNode",
+    "StoryEdge",
+    "StoryTextCandidate",
+    "StoryWorkspaceSnapshot",
     # Utilities
     "generate_uuid",
     "utc_now",

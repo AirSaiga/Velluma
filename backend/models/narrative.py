@@ -39,6 +39,8 @@ class Book(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=generate_uuid)
     title = Column(String(500), nullable=False)
+    # 作品形态：novel=按章节组织的长篇；short_story=单篇正文（Chapter 仅作统一存储容器，UI 不暴露章节）
+    work_kind = Column(String(32), default="novel", nullable=True)
     genre = Column(String(100), nullable=True)
     global_sys_prompt = Column(Text, nullable=True)
     core_motifs_taboos = Column(Text, nullable=True)

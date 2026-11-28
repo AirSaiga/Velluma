@@ -23,8 +23,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.core.dependencies import get_chapter_repository
 from backend.core.exceptions import not_found, generation_error
 from backend.repositories import ChapterRepository
-from backend.schemas import InspirationRequest, InspirationResponse
+from backend.schemas import (
+    InspirationRequest,
+    InspirationResponse,
+    TopicResearchRequest,
+    TopicResearchResponse,
+)
 from backend.services.generation.inspiration import load_inspiration_context, generate_inspirations
+from backend.services.generation.topic_research import TopicResearchError, research_topics
 
 logger = logging.getLogger(__name__)
 
@@ -77,3 +83,13 @@ async def generate_inspiration(
     except ValueError as e:
         logger.error(f"Inspiration generation failed: {e}")
         raise generation_error("生成灵感失败", e)
+
+
+@router.post("/inspiration/research", response_model=TopicResearchResponse)
+async def research_inspiration_topics(request: TopicResearchRequest):
+    """创建页题材调研：只基于真实公开搜索结果生成带来源的原创方向。"""
+    try:
+        return await research_topics(request.preference or "", request.work_kind)
+    except TopicResearchError as e:
+        logger.warning("[TopicResearch] %s", e)
+        raise generation_error("题材调研失败", e)

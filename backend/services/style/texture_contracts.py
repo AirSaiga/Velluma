@@ -153,7 +153,9 @@ CONTRACTS: Dict[str, TextureContract] = {
     "anti_pseudo_sensory": TextureContract(
         key="anti_pseudo_sensory",
         title="白描契约与假感官封杀令",
-        modes=("stitch", "continue"),
+        # short_scene（2026-11 短篇逐场生成）与 stitch/continue 同律消费；
+        # 其余 stitch 五模式（burst/open/outline）不受染——旧模式渲染逐字节零变化。
+        modes=("stitch", "continue", "short_scene"),
         # 前导空行=块间距约定（样本块裸收尾，无前导空行两节粘连、
         # 试衣间 \n\n# 块边界提取失位）——原 adaptive_prompts 注释口径迁移
         header="\n\n# 白描契约与假感官封杀令（最高优先级）\n",

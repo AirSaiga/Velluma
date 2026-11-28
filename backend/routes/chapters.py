@@ -41,8 +41,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.dependencies import get_book_repository, get_chapter_repository
+from backend.core.dependencies import get_book_repository, get_chapter_repository, get_db
 from backend.repositories import BookRepository, ChapterRepository
 from backend.schemas import ChapterCreate, ChapterUpdate, ChapterResponse
 
@@ -104,6 +105,7 @@ async def update_chapter(
     chapter_id: UUID,
     chapter_data: ChapterUpdate,
     repo: ChapterRepository = Depends(get_chapter_repository),
+    db: AsyncSession = Depends(get_db),
 ):
     """业务目的：更新章节内容或元数据。
 
@@ -123,6 +125,27 @@ async def update_chapter(
     if not chapter:
         raise HTTPException(status_code=404, detail="章节不存在")
     update_dict = chapter_data.model_dump(exclude_unset=True)
+    # 稿纸失败保存重试的服务端 CAS（设计稿 21 §6 Chapter 级写入 Epoch 的最终闸）：
+    # 带 base_content_hash 的请求只在库内正文仍是该版本时落盘——另一窗口/故事画布
+    # 已写过新稿 → 409，旧载荷不得覆盖新稿。普通自动保存不带此字段，行为不变。
+    expected_hash = update_dict.pop("base_content_hash", None)
+    if expected_hash is not None and "content_text" in update_dict:
+        from backend.services.workflows.short_story.state import content_hash
+
+        if content_hash(chapter.content_text or "") != expected_hash:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "content_changed", "message": "正文在别处被修改过（故事画布或另一窗口保存了新版本）：这次旧保存没有覆盖新稿，请查看当前正文"},
+            )
+    # 一书一权威（设计稿 21 §7.3）：启用故事画布的书，章大纲只读（可导入到画布）
+    if "outline_text" in update_dict:
+        from backend.services.story_graph.graph_service import legacy_structure_locked, LEGACY_STRUCTURE_LOCKED_MESSAGE
+
+        if await legacy_structure_locked(db, chapter.book_id):
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "legacy_structure_locked", "message": LEGACY_STRUCTURE_LOCKED_MESSAGE.format(what="章大纲")},
+            )
     merged_dict = dict(update_dict)
     if "chapter_name" not in merged_dict and not chapter.chapter_name:
         merged_dict["chapter_name"] = f"第{merged_dict.get('chapter_number', chapter.chapter_number)}章"

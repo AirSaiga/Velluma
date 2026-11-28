@@ -4,17 +4,19 @@
 「哪些表属于一本书、如何圈出某本书的行」唯一权威。
 
 设计意图：
-- 35 表中除 system_cliches（全局种子数据，启动时种子化）外全部随书走
-  （34 张，含 books 根行）；本模块用过滤谓词描述每张表的圈行方式，
+- 42 表中除 system_cliches（全局种子数据，启动时种子化）外全部随书走
+  （41 张，含 books 根行与 short_story_runs、setting_conversations、
+  story_graphs 五表）；
+  本模块用过滤谓词描述每张表的圈行方式，
   导出（读）与测试对拍共用同一份清单，防止两侧漂移。
 - 插入序不手工维护：直接取 Base.metadata.sorted_tables 的 FK 拓扑序
   （scripts/migrate_pg_to_sqlite.py 同款手法），父表先插、子表后插。
-- 自引用 FK（world_events.supersedes / world_locations.parent_id）在
-  表间拓扑序里无解（自己依赖自己），由导入侧两阶段处理：先插 NULL，
-  flush 后再 UPDATE 回填（见 __init__.py）。
+- 自引用 FK（world_events.supersedes / world_locations.parent_id /
+  story_nodes.parent_id）在表间拓扑序里无解（自己依赖自己），由导入侧
+  两阶段处理：先插 NULL，flush 后再 UPDATE 回填（见 __init__.py）。
 
 三类圈行方式：
-- direct：表自身带 book_id 列（26 张 + books 根）
+- direct：表自身带 book_id 列（31 张 + books 根）
 - chapter：无 book_id，经 chapter_id → chapters 圈定（6 张）
 - character：经 source_char_id → characters 圈定（character_relationships，
   双 FK 取 source 侧即可——关系的两端必属于同一本书）
@@ -38,15 +40,22 @@ from backend.models import (
     CharacterRelationship,
     GenerationRun,
     GenerationTask,
+    ShortStoryRun,
     MemoryChunk,
     MapLocation,
     PlotLedger,
     QualityReport,
     SceneIntent,
+    SettingConversation,
     StoryBeat,
     StyleCard,
     StyleInboxItem,
     Book,
+    StoryEdge,
+    StoryGraph,
+    StoryNode,
+    StoryTextCandidate,
+    StoryWorkspaceSnapshot,
     WorldDepiction,
     WorldDigestSection,
     WorldEntity,
@@ -76,6 +85,7 @@ _DIRECT_TABLES: tuple[type, ...] = (
     Asset,
     Character,
     GenerationTask,
+    ShortStoryRun,
     ChapterCard,
     StyleCard,
     AuthorSample,
@@ -93,6 +103,16 @@ _DIRECT_TABLES: tuple[type, ...] = (
     WorldMapStroke,
     WorldRelation,
     WorldEventCandidate,
+    # 对话式设定工坊（设计稿 15，书籍级 direct）
+    SettingConversation,
+    # 故事画布（设计稿 21，书籍级 direct）：图 / 节点（parent_id 自引用两阶段回填）/
+    # 边 / 正文候选 / 操作快照。原 ID 直复是硬依赖——Chapter HTML 里的
+    # story_node_id 与节点 UUID 互相引用，重映射即静默断链
+    StoryGraph,
+    StoryNode,
+    StoryEdge,
+    StoryTextCandidate,
+    StoryWorkspaceSnapshot,
 )
 
 # 无 book_id 列、经 chapters 圈定的表

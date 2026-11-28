@@ -129,7 +129,12 @@ async def create_book(book_data: BookCreate, repo: BookRepository = Depends(get_
 
 
 @router.put("/books/{book_id}", response_model=BookResponse)
-async def update_book(book_id: UUID, book_data: BookUpdate, repo: BookRepository = Depends(get_book_repository)):
+async def update_book(
+    book_id: UUID,
+    book_data: BookUpdate,
+    repo: BookRepository = Depends(get_book_repository),
+    db: AsyncSession = Depends(get_db),
+):
     """业务目的：完整更新书籍信息，用于编辑页面保存场景。
 
     参数来源：
@@ -150,6 +155,15 @@ async def update_book(book_id: UUID, book_data: BookUpdate, repo: BookRepository
     # D4 比例尺：显式空 dict = 清除标定（存 NULL，未标定语义统一）
     if "map_scale" in data and not data["map_scale"]:
         data["map_scale"] = None
+    # 一书一权威（设计稿 21 §7.3）：启用故事画布的书，书级大纲只读（可导入到画布）
+    if "outline" in data:
+        from backend.services.story_graph.graph_service import legacy_structure_locked, LEGACY_STRUCTURE_LOCKED_MESSAGE
+
+        if await legacy_structure_locked(db, book_id):
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "legacy_structure_locked", "message": LEGACY_STRUCTURE_LOCKED_MESSAGE.format(what="书级大纲")},
+            )
     return await repo.update(book, data)
 
 
@@ -182,8 +196,16 @@ async def delete_book(
     # 章节清单必须在 DB 删除前收集（trace 日志文件名按 chapter_id 命名）
     chapter_ids_result = await db.execute(select(Chapter.id).where(Chapter.book_id == book_id))
     chapter_ids = [str(row) for row in chapter_ids_result.scalars().all()]
+    # 故事画布图 id 同理（图级 trace 按 graph_id 命名；设计稿 21）
+    try:
+        from backend.models import StoryGraph
+
+        graph_ids = [str(row) for row in (await db.execute(
+            select(StoryGraph.id).where(StoryGraph.book_id == book_id))).scalars().all()]
+    except Exception:  # pragma: no cover - 防御
+        graph_ids = []
     await repo.delete(book)
-    purged = purge_book_files(book_id, chapter_ids)
+    purged = purge_book_files(book_id, chapter_ids, graph_ids=graph_ids)
     return {"message": "书籍已删除", "id": str(book_id), "purged": purged}
 
 
@@ -203,7 +225,7 @@ async def backup_book(
     - book_id: 路径参数
 
     数据流：
-    - 34 张书籍级表的全部行 + 地图底图 base64 + 6 个 jsonl 台账
+    - 41 张书籍级表的全部行 + 地图底图 base64 + 6 个 jsonl 台账
       （services/book_archive/ 唯一权威），DB 纯读无写入
 
     副作用：

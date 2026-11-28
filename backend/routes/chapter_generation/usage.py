@@ -99,6 +99,13 @@ _STAGE_LABELS: Dict[str, str] = {
     # ---- 谋篇 ----
     "adaptive.spine_suggest": "谋篇建议",
     "adaptive.spine_suggest.retry": "谋篇建议（重试）",
+    # ---- 故事画布（设计稿 21；独立聚合端点 /story-graph/usage，不混入自适应）----
+    "story_graph.propose": "故事画布·想下一步",
+    "story_graph.expand": "故事画布·展开这一场",
+    "story_graph.write": "故事画布·写这一场",
+    "story_graph.revise": "故事画布·修订这一场",
+    "story_graph.compress": "故事画布·压缩重试",
+    "story_graph.reconcile": "故事画布·写后对账",
     # ---- 沉淀涌现抽取（历史名：BS-ADF Loop3，adaptive 沿用未改名；
     #      手动沉淀专用——自动认人走 adaptive.read_entities）----
     "loop3.emergent_facts": "涌现抽取（沉淀）",
@@ -132,16 +139,18 @@ _LANE_PERCEIVE = "perceive"    # 写作中感知（心跳停顿触发，后台�
 _LANE_GHOST = "ghost"          # 续写（Space/Tab/Ctrl+Space/细纲胶囊）
 _LANE_SETTLE = "settle"        # 沉淀与完稿（作者显式动作触发）
 _LANE_AUTO_READ = "auto_read"  # 系统自己去读（切章/通读向导，全自动）
+_LANE_STORY_GRAPH = "story_graph"  # 故事画布（作者显式动作：想下一步/展开/写这一场/修订/对账）
 _LANE_OTHER = "other"          # 未登记 stage 的兜底组
 
 _LANE_ORDER: Tuple[str, ...] = (
-    _LANE_PERCEIVE, _LANE_GHOST, _LANE_SETTLE, _LANE_AUTO_READ, _LANE_OTHER,
+    _LANE_PERCEIVE, _LANE_GHOST, _LANE_SETTLE, _LANE_AUTO_READ, _LANE_STORY_GRAPH, _LANE_OTHER,
 )
 _LANE_LABELS: Dict[str, str] = {
     _LANE_PERCEIVE: "写作中感知",
     _LANE_GHOST: "续写",
     _LANE_SETTLE: "沉淀与完稿",
     _LANE_AUTO_READ: "系统自己去读",
+    _LANE_STORY_GRAPH: "故事画布",
     _LANE_OTHER: "其他",
 }
 
@@ -166,6 +175,8 @@ _STAGE_LANE_PREFIXES: Tuple[Tuple[str, str], ...] = (
     ("sentence_fix.", _LANE_SETTLE),
     # 谋篇建议 + .retry
     ("adaptive.spine_suggest.", _LANE_SETTLE),
+    # 故事画布全部任务（建议/展开/写/修订/压缩/对账）
+    ("story_graph.", _LANE_STORY_GRAPH),
 )
 
 

@@ -250,6 +250,18 @@ logger.info("[Main] Extraction 路由已加载")
 from backend.routes.deai import router as deai_router
 logger.info("[Main] deai 路由已加载")
 
+# 短篇一次性交付路由（ShortStoryRun：前置约定→试写→后台逐场写完）
+from backend.routes.short_story import router as short_story_router
+logger.info("[Main] short-story 路由已加载")
+
+# 对话式设定工坊路由（设计稿 15：AI 共创提案→校验→预览→采纳→单事务写入）
+from backend.routes.setting_chat import router as setting_chat_router
+logger.info("[Main] setting-chat 路由已加载")
+
+# 故事画布路由（设计稿 21：图/节点/边/正文候选/操作快照/建议/导出/导入/用量）
+from backend.routes.story_graph import router as story_graph_router
+logger.info("[Main] story-graph 路由已加载")
+
 # =============================================================================
 # 端口持久化机制
 # =============================================================================
@@ -274,7 +286,50 @@ async def lifespan(_: FastAPI):
 
     # 启动阶段：初始化数据库（创建表结构、连接池）
     await init_db()
+
+    # 启动阶段：短篇一次性交付——writing/auditing 的 run 标记 interrupted
+    # （不自动续跑；作者经 /resume 从检查点恢复），并丢弃孤儿内存任务登记
+    try:
+        from backend.services.workflows.short_story import runner as short_story_runner
+
+        interrupted = await short_story_runner.mark_interrupted_runs()
+        if interrupted:
+            logger.info(f"[Lifespan] 短篇运行标记 interrupted: {interrupted} 条")
+    except Exception as e:  # pragma: no cover - 启动防御
+        logger.warning(f"[Lifespan] 短篇 interrupted 标记失败: {e}")
+
+    # 启动阶段：故事画布——遗留 generating 的正文候选标 interrupted（不自动续跑、
+    # 不产生费用；作者明确重新生成才建立新候选）
+    try:
+        from backend.services.story_graph.candidates import mark_interrupted_candidates
+
+        interrupted_graph = await mark_interrupted_candidates()
+        if interrupted_graph:
+            logger.info(f"[Lifespan] 故事画布候选标记 interrupted: {interrupted_graph} 条")
+    except Exception as e:  # pragma: no cover - 启动防御
+        logger.warning(f"[Lifespan] 故事画布 interrupted 标记失败: {e}")
+
     yield
+    # 关闭阶段：短篇后台任务取消（保留逐场检查点；重启后标 interrupted）
+    try:
+        from backend.services.workflows.short_story import runner as short_story_runner
+
+        cancelled = await short_story_runner.cancel_all_tasks()
+        if cancelled:
+            logger.info(f"[Lifespan] 取消短篇后台任务 {cancelled} 个")
+    except Exception as e:  # pragma: no cover - 停机防御
+        logger.warning(f"[Lifespan] 短篇任务取消失败: {e}")
+
+    # 关闭阶段：故事画布在飞候选任务取消（候选状态由取消路径落 cancelled；未落者重启标 interrupted）
+    try:
+        from backend.services.story_graph.candidates import cancel_all_tasks as cancel_graph_tasks
+
+        cancelled_graph = await cancel_graph_tasks()
+        if cancelled_graph:
+            logger.info(f"[Lifespan] 取消故事画布候选任务 {cancelled_graph} 个")
+    except Exception as e:  # pragma: no cover - 停机防御
+        logger.warning(f"[Lifespan] 故事画布任务取消失败: {e}")
+
     # 关闭阶段：adaptive 用量记账停机冲账（02 候选回流修缮 P2a）——recorder
     # 内存缓冲/失败塞回的尾巴在此落库，atexit 兜底只覆盖信号路径；单章失败
     # 不阻塞其余（flush_all 内部已逐章 try/except）
@@ -377,7 +432,18 @@ logger.info("[Main] Extraction 路由已注册: /api/chapters/{chapter_id}/extra
 
 # deai 子项目路由（写作台手动配对收集 → data/deai_pairs.jsonl）
 app.include_router(deai_router)
+
+# 短篇一次性交付（/api/books/{id}/short-story/* + /api/short-story/runs/*）
+app.include_router(short_story_router)
+logger.info("[Main] short-story 路由已注册")
+
+app.include_router(setting_chat_router)
+logger.info("[Main] setting-chat 路由已注册: /api/books/{id}/setting-chat/*, /api/setting-chat/conversations/*")
 logger.info("[Main] deai 路由已注册: /api/deai/pairs")
+
+# 故事画布（/api/books/{id}/story-graph/* + /api/story-graphs/{id}/* + /api/story-nodes/{id}/* + /api/story-text-candidates/{id}/*）
+app.include_router(story_graph_router)
+logger.info("[Main] story-graph 路由已注册")
 
 # =============================================================================
 # V5.0 World 底图图片静态服务

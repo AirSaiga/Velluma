@@ -117,6 +117,13 @@ if not USE_SQLITE:
 Base = declarative_base()
 
 MIGRATIONS: list[dict[str, Any]] = [
+    # ---- 作品形态（短篇单篇正文 / 长篇分章；NULL 由数据迁移按旧短篇运行识别）----
+    {
+        "table": "books",
+        "column": "work_kind",
+        "definition": "VARCHAR(32)",
+        "expected_udt_names": {"varchar", "character varying"},
+    },
     # ---- 世界内核 v2（B1 · docs/world-kernel-foundation.md §3 决策 1）----
     {
         "table": "world_events",
@@ -1051,6 +1058,15 @@ async def _migrate_author_sample_scope(session: AsyncSession) -> None:
         )
 
 
+async def _migrate_book_work_kind(conn) -> None:
+    """识别旧短篇，其余 NULL 默认长篇；非 NULL 的作者显式选择永不覆盖。"""
+    await conn.execute(text(
+        "UPDATE books SET work_kind='short_story' "
+        "WHERE work_kind IS NULL AND id IN (SELECT book_id FROM short_story_runs)"
+    ))
+    await conn.execute(text("UPDATE books SET work_kind='novel' WHERE work_kind IS NULL"))
+
+
 async def init_db():
     """
     初始化数据库表结构。
@@ -1115,6 +1131,7 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
         await run_migrations(conn)
         await _migrate_legacy_profile_keys(conn)
+        await _migrate_book_work_kind(conn)
 
         # 检查并迁移向量维度
         target_dimension = get_embedding_dimensions()

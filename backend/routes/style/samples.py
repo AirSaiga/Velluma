@@ -20,13 +20,15 @@ from backend.models import Chapter
 from backend.repositories import AuthorSampleRepository, BookRepository
 from backend.schemas import (
     AuthorSampleCreate,
+    AuthorSampleIntakeRequest,
     AuthorSamplePatchRequest,
     AuthorSampleResponse,
     AuthorSampleSearchHit,
     AuthorSampleSearchRequest,
     SamplesFromChaptersRequest,
 )
-from backend.services.llm.embedding import get_embedding
+from backend.services.llm.embedding import get_embedding, get_embeddings
+from backend.services.style.sample_intake import plan_author_samples
 from backend.services.utils.html_text import html_to_plain
 from backend.services.utils.logging import get_runtime_logger
 
@@ -117,6 +119,57 @@ async def create_author_sample(
     await db.commit()
     await db.refresh(sample)
     return sample
+
+
+@router.post("/books/{book_id}/samples/intake", response_model=List[AuthorSampleResponse], status_code=201)
+async def intake_author_samples(
+    book_id: UUID,
+    payload: AuthorSampleIntakeRequest,
+    db: AsyncSession = Depends(get_db),
+    repo: AuthorSampleRepository = Depends(get_author_sample_repo),
+    book_repo: BookRepository = Depends(get_book_repo),
+):
+    """智能入册：长文自动按语义边界切片，并逐段自动识别场景。
+
+    作者只提交整段原文，不必先理解 few-shot 的 1200 字上限或手动给每段
+    分类。短篇保持一条；长篇返回多条，顺序与原文一致。source 恒为 manual，
+    归属/时期由请求控制（前端默认 book/recent）。
+    向量按整批一次获取，未配置或失败时对应样本 embedding=None，仍走兜底检索。
+    """
+    book = await book_repo.get_by_id(book_id)
+    if not book:
+        raise HTTPException(status_code=404, detail="书籍不存在")
+
+    plans = plan_author_samples(payload.content)
+    if not plans:
+        raise HTTPException(status_code=422, detail="样本正文不能为空")
+
+    try:
+        vectors = await get_embeddings([plan.content for plan in plans])
+    except Exception as e:
+        # get_embeddings 自身已做等长降级；此处防未来实现变化或意外异常阻断入册。
+        logger.warning(f"[AuthorSampleIntake] 批量向量化失败（全部走兜底检索）: {e}")
+        vectors = []
+
+    created = []
+    for index, plan in enumerate(plans):
+        embedding = vectors[index] if index < len(vectors) else []
+        sample = await repo.create_with_embedding(
+            book_id=book_id,
+            content=plan.content,
+            scene_type=plan.scene_type,
+            source="manual",
+            era=payload.era,
+            favorite=payload.favorite,
+            scope=payload.scope,
+            embedding=embedding or None,
+        )
+        created.append(sample)
+
+    await db.commit()
+    for sample in created:
+        await db.refresh(sample)
+    return created
 
 
 @router.delete("/books/{book_id}/samples/{sample_id}", status_code=204)

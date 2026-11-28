@@ -65,6 +65,7 @@ from backend.routes.inspiration import router as inspiration_router
 from backend.routes.system import router as system_router
 from backend.routes.maps import router as maps_router
 from backend.routes.style import router as style_router  # CP2.2b 新增
+from backend.routes.short_story import router as short_story_router  # 短篇一次性交付
 
 __all__ = [
     "assets_router",
@@ -82,4 +83,5 @@ __all__ = [
     "system_router",
     "maps_router",
     "style_router",  # CP2.2b
+    "short_story_router",
 ]

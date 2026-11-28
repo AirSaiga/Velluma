@@ -139,6 +139,53 @@ created_at = Column(DateTime, default=utc_now)
 # - chapter_id + run_id 组合定位一次生成 run 的审计结果
 
 
+# ============================================================
+# 短篇一次性交付（ShortStoryRun，2026-11 纵向切片）
+# ============================================================
+# 设计意图：
+#   - 短篇 = 一个既有 Book + 一个 Chapter（整篇正文），内部按场顺序生成。
+#     与 spine（章级谋篇）/ GenerationTask（章节队列）无复用关系。
+#   - 全部恢复所需状态都在本行：brief（作者前置约定）、story_contract/plan
+#     （LLM 规范 + 作者可编辑）、style_snapshot（冻结的文风快照——正式生成
+#     不受运行中途 live 配置变化影响）、audition（试写记录）、story_state
+#     （逐场检查点：场景状态/摘要/正文 hash）。
+#   - 表由 Base.metadata.create_all 建立（新表无增量列迁移）。
+#   - 副作用：书籍级表——已进 services/book_archive/tables.py 注册表。
+
+
+class ShortStoryRun(Base):
+    """短篇一次性交付运行 - 一次「前置约定→试写确认→后台逐场写完」的完整运行。
+
+    状态机（services/workflows/short_story/state.py 为唯一权威）：
+    created → contract_review → style_review → writing → auditing →
+    completed / completed_with_warnings；任意活跃态可 cancelled / failed /
+    interrupted（重启时 lifespan 将 writing/auditing 标记 interrupted，不自动续跑）。
+    """
+
+    __tablename__ = "short_story_runs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=generate_uuid)
+    book_id = Column(UUID(as_uuid=True), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
+    chapter_id = Column(UUID(as_uuid=True), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    status = Column(String(32), default="created", nullable=False, index=True)
+    mode = Column(String(32), default="short", nullable=False)
+    target_chars = Column(Integer, nullable=False)
+    brief = Column(JSONB, nullable=True)
+    story_contract = Column(JSONB, nullable=True)
+    plan = Column(JSONB, nullable=True)
+    style_snapshot = Column(JSONB, nullable=True)
+    audition = Column(JSONB, nullable=True)
+    story_state = Column(JSONB, nullable=True)
+    current_scene = Column(Integer, default=0, nullable=False)
+    cancel_requested = Column(Boolean, default=False, nullable=False)
+    error = Column(Text, nullable=True)
+    report = Column(JSONB, nullable=True)
+
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
+
+
 class QualityReport(Base):
     """质量报告表 - 章节双层审计结构化结果（蓝图 §4.8.3）。
 

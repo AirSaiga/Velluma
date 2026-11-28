@@ -5,7 +5,7 @@
 契约（routes/books.py 的 GET /books/{id}/backup、POST /books/restore、
 DELETE /books/{id} 三个端点共用）：
 
-- 备份 = 单个 JSON（扩展名 .vellumabook）：34 张书籍级表的全部行
+- 备份 = 单个 JSON（扩展名 .vellumabook）：41 张书籍级表的全部行
   （tables.py 注册表圈定）+ 地图底图 base64 + 6 个 jsonl 台账按书过滤。
 - 还原 = **原 ID 直复**：UUID 原样写回，不做 ID 重映射。这不是偷懒——
   canon_nodes.ref_id（无 FK 软关联）与 world_intents.source_key
@@ -218,12 +218,13 @@ async def import_book_payload(db: AsyncSession, payload) -> dict:
 # 删除清理
 # ============================================================
 
-def purge_book_files(book_id, chapter_ids, logs_dir: "Path | None" = None) -> dict:
+def purge_book_files(book_id, chapter_ids, logs_dir: "Path | None" = None, graph_ids=None) -> dict:
     """删书后的文件侧清理（DELETE /books/{id} 调用，DB 已删之后）。
 
     覆盖三类 DB 外数据：world_images/{book_id}/ 底图目录（全库唯一的
     按书落盘二进制资产）、6 个 jsonl 台账的本书记录、该书各章的
-    trace/prompt 日志。全部失败容忍——清理失败不阻断删除响应。
+    trace/prompt 日志、故事画布的图级 trace（trace_story_graph_{graph_id}）。
+    全部失败容忍——清理失败不阻断删除响应。
     logs_dir 仅测试注入用，生产恒为项目根 logs/。
     """
     report: dict = {}
@@ -253,6 +254,15 @@ def purge_book_files(book_id, chapter_ids, logs_dir: "Path | None" = None) -> di
         for prompt_path in logs_dir.glob(f"prompt_log_*_{cid[:8]}.json"):
             try:
                 prompt_path.unlink()
+                log_files_removed += 1
+            except OSError:
+                pass
+    # 故事画布图级 trace（设计稿 21：run_id=story_graph_{graph_id}，不按章命名）
+    for graph_id in graph_ids or []:
+        trace_path = logs_dir / f"trace_story_graph_{graph_id}.jsonl"
+        if trace_path.exists():
+            try:
+                trace_path.unlink()
                 log_files_removed += 1
             except OSError:
                 pass

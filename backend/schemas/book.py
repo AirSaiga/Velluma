@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -29,6 +29,8 @@ from .enums import PacingStyle
 
 class BookBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
+    # 作品形态：默认长篇，兼容既有书籍；短篇只隐藏章节概念，不改变统一正文存储
+    work_kind: Literal['novel', 'short_story'] = 'novel'
     genre: Optional[str] = Field(None, max_length=100)
     # global_sys_prompt 已退役（2026-09-05）：原「创作笔记」写入、V3 生成链消费，
     # 唯一在役消费点（refine 精修）同批掐断。字段不再进出 API；DB 列冻结只读
@@ -50,6 +52,7 @@ class BookCreate(BookBase):
 
 class BookUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=500)
+    work_kind: Optional[Literal['novel', 'short_story']] = None
     genre: Optional[str] = Field(None, max_length=100)
     # global_sys_prompt 不再接受更新（2026-09-05 退役，见 BookBase 注）
     core_motifs_taboos: Optional[str] = None

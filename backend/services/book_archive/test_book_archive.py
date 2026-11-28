@@ -3,7 +3,7 @@
 """书级备份往返对拍（备份 → 删除清理 → 还原 → 软引用抽查）。
 
 对拍口径：本文件锁「整本书数据离开数据库再回来，一字不丢、引用不断」
-的契约——含 DB 34 表行数、JSONB 书级列、canon 软关联、world 自引用链
+的契约——含 DB 36 表行数、JSONB 书级列、canon 软关联、world 自引用链
 （supersedes/parent_id）、地图底图文件、jsonl 台账幂等回填。
 改 tables.py 注册表 / codecs.py 编解码 / 导入顺序时必须跑本文件。
 
@@ -184,6 +184,57 @@ async def _seed_book(db) -> uuid.UUID:
     db.add(m.WorldEventCandidate(book_id=book.id, chapter_id=ch2.id))
     db.add(m.WorldDigestSection(book_id=book.id, section_key="s1"))
     db.add(m.GenerationTask(book_id=book.id, chapter_id=ch1.id, status="pending"))
+    # 短篇一次性交付运行（2026-11 入册表：direct book_id 圈行）
+    db.add(m.ShortStoryRun(
+        book_id=book.id, chapter_id=ch2.id, status="completed_with_warnings",
+        target_chars=8000,
+        brief={"premise": "雾夜守塔", "target_chars": 8000},
+        story_contract={"premise": "雾夜守塔", "ending": "灯亮到天明"},
+        plan={"scenes": [{"id": "scene_1", "title": "雾来", "target_chars": 8000}]},
+        style_snapshot={"personalized": True, "sample_count": 1},
+        audition={"ok": True, "text": "海雾漫上石阶。", "chars": 7,
+                  "sample_ids": [], "contract_fingerprint": "fp"},
+        story_state={"scenes": {"scene_1": {"status": "done", "attempts": 1,
+                                            "sample_ids": [], "chars": 7900,
+                                            "summary": "守塔一夜"}},
+                     "scene_summaries": ["守塔一夜"], "generated_chars": 7900,
+                     "checkpoint": {"scene_index": 1, "content_hash": "deadbeef"}},
+        current_scene=1, report={"verdict": "warnings", "warnings": []},
+    ))
+    # 对话式设定工坊会话（设计稿 15：书籍级 direct，随备份往返）
+    db.add(m.SettingConversation(
+        book_id=book.id, domain="world", title="补一场历史", status="proposed",
+        messages=[{"id": "m1", "role": "author", "content": "给铁匠铺加个学徒"}],
+        proposal={"reply": "好的", "operations": []}, base_revision="deadbeef",
+    ))
+    # 故事画布五表（设计稿 21）：图 / 场景节点 + 自引用内部节点 / 顺序边 / 正文候选 /
+    # 操作快照。正文里的 story_node_id 与节点 UUID 互相引用——原 ID 直复的守护对象
+    graph = m.StoryGraph(book_id=book.id, revision=3, premise="雾夜守塔", view_state={"current_node_id": None},
+                         chapter_flags={str(ch1.id): {"needs_recheck": True}})
+    db.add(graph)
+    await db.flush()
+    scene = m.StoryNode(book_id=book.id, graph_id=graph.id, chapter_id=ch1.id, kind="scene", title="雾来",
+                        summary="明姐进镇", origin="ai", direction_state="approved", content_state="accepted",
+                        revision=2, position=0, pos_x=80.0, pos_y=120.0)
+    db.add(scene)
+    await db.flush()
+    db.add(m.StoryNode(book_id=book.id, graph_id=graph.id, chapter_id=ch1.id, parent_id=scene.id, kind="beat",
+                       beat_kind="reaction", title="没有声张", direction_state="approved", content_state="empty"))
+    scene2 = m.StoryNode(book_id=book.id, graph_id=graph.id, chapter_id=ch1.id, kind="scene", title="灯亮",
+                         origin="author", direction_state="proposed", content_state="empty", position=1)
+    db.add(scene2)
+    await db.flush()
+    # 正文里的场景标识（Chapter 是唯一正文事实源；节点不复制正文）
+    ch1.content_text = f'<section data-story-node-id="{scene.id}"><p>雾来了。</p></section>'
+    db.add(m.StoryEdge(book_id=book.id, graph_id=graph.id, source_node_id=scene.id, target_node_id=scene2.id,
+                       kind="sequence", direction_state="proposed"))
+    db.add(m.StoryTextCandidate(book_id=book.id, graph_id=graph.id, node_id=scene2.id, chapter_id=ch1.id,
+                                request_id="req-1", mode="write", base_node_revision=1, base_graph_revision=3,
+                                base_content_hash="deadbeef", status="pending", candidate_html="<p>候选</p>",
+                                structure_snapshot={"apply_mode": "write"}, style_snapshot={"personalized": False}))
+    db.add(m.StoryWorkspaceSnapshot(book_id=book.id, graph_id=graph.id, chapter_id=ch1.id, reason="reorder",
+                                    label="排灯亮之前", graph_payload={"revision": 2, "nodes": [], "edges": []},
+                                    chapter_content=ch1.content_text, related_node_ids=[str(scene.id)]))
 
     await db.commit()
     return book.id
@@ -241,6 +292,10 @@ def test_full_round_trip(tmp_path, redirected_paths):
                 t = logs_dir / f"trace_adaptive_{cid}.jsonl"
                 t.write_text("{}\n", encoding="utf-8")
                 trace_files.append(t)
+            # 故事画布图级 trace（删书清理的靶点，设计稿 21）
+            graph_ids = [str(g) for g in (await db.execute(select(m.StoryGraph.id))).scalars().all()]
+            graph_trace = logs_dir / f"trace_story_graph_{graph_ids[0]}.jsonl"
+            graph_trace.write_text("{}\n", encoding="utf-8")
 
             before_counts = await _book_table_counts(db, book_id)
             assert sum(before_counts.values()) > 20  # 夹具 sanity：谱系足够宽
@@ -265,7 +320,7 @@ def test_full_round_trip(tmp_path, redirected_paths):
             book = await db.get(m.Book, book_id)
             await db.delete(book)
             await db.commit()
-            purged = purge_book_files(book_id, [str(c) for c in ch_ids], logs_dir=logs_dir)
+            purged = purge_book_files(book_id, [str(c) for c in ch_ids], logs_dir=logs_dir, graph_ids=graph_ids)
             assert purged["images_dir_removed"] is True
             assert not (data_dir / "world_images" / str(book_id)).exists()
             assert purged["events_deleted"]["collab_events"] == 1
@@ -274,6 +329,7 @@ def test_full_round_trip(tmp_path, redirected_paths):
                          (data_dir / "collab_events.jsonl").read_text(encoding="utf-8").splitlines()]
             assert [r["book_id"] for r in remaining] == [other_book_id]  # 他书保留
             assert all(not t.exists() for t in trace_files)
+            assert not graph_trace.exists()  # 图级 trace 随删书清理
             after_delete = await _book_table_counts(db, book_id)
             assert after_delete == {k: 0 for k in before_counts}
 
@@ -302,6 +358,30 @@ def test_full_round_trip(tmp_path, redirected_paths):
             assert restored_book.texture_contracts["stitch_tail"]["body"] == "少解释"
             intent = (await db.execute(select(m.WorldIntent))).scalars().one()
             assert intent.source_key.startswith("legacy:plot_ledgers:")
+            # 故事画布原 ID 直复：图/节点（含自引用内部节点）/边/候选/快照逐一对拍，
+            # 且 Chapter 正文里的场景标识仍指向同一个节点 UUID（重映射即静默断链）
+            g_row = payload["rows"]["story_graphs"][0]
+            restored_graph = await db.get(m.StoryGraph, uuid.UUID(g_row["id"]))
+            assert restored_graph is not None and restored_graph.revision == 3 and restored_graph.premise == "雾夜守塔"
+            n_rows = {r["title"]: r for r in payload["rows"]["story_nodes"]}
+            beat = await db.get(m.StoryNode, uuid.UUID(n_rows["没有声张"]["id"]))
+            assert str(beat.parent_id) == n_rows["雾来"]["id"]  # 自引用两阶段回填
+            scene_restored = await db.get(m.StoryNode, uuid.UUID(n_rows["雾来"]["id"]))
+            assert scene_restored.content_state == "accepted" and scene_restored.pos_x == 80.0
+            e_row = payload["rows"]["story_edges"][0]
+            edge_restored = await db.get(m.StoryEdge, uuid.UUID(e_row["id"]))
+            assert str(edge_restored.source_node_id) == n_rows["雾来"]["id"]
+            cand_row = payload["rows"]["story_text_candidates"][0]
+            cand_restored = await db.get(m.StoryTextCandidate, uuid.UUID(cand_row["id"]))
+            assert cand_restored.status == "pending" and str(cand_restored.node_id) == n_rows["灯亮"]["id"]
+            snap_row = payload["rows"]["story_workspace_snapshots"][0]
+            snap_restored = await db.get(m.StoryWorkspaceSnapshot, uuid.UUID(snap_row["id"]))
+            ch1_restored = (await db.execute(
+                select(m.Chapter).where(m.Chapter.book_id == book_id, m.Chapter.chapter_number == 1)
+            )).scalars().one()
+            assert snap_restored.chapter_content == ch1_restored.content_text
+            assert f'data-story-node-id="{scene_restored.id}"' in (ch1_restored.content_text or "")
+            assert report["table_counts"]["story_nodes"] == 3 and report["table_counts"]["story_edges"] == 1
 
             # 台账幂等：再回填一次不双计
             spec = next(s for s in LEDGERS if s.key == "collab_events")

@@ -137,6 +137,21 @@ class AuthorSampleCreate(AuthorSampleBase):
     chapter_id: Optional[UUID] = None
 
 
+class AuthorSampleIntakeRequest(BaseModel):
+    """智能入册：整段作品交给系统，自动切片并逐段识别场景。
+
+    不让作者先理解检索条数、1200 字上限或场景分类；归属与时期仍显式
+    保留在 API 契约中，前端默认 book/recent，高级界面可调整。
+    """
+    content: str = Field(
+        ..., min_length=1, max_length=100_000,
+        description="作者原文；长文由系统按语义边界自动切片",
+    )
+    era: Literal["recent", "early"] = Field("recent", description="样本时期，默认近期")
+    scope: Literal["book", "global"] = Field("book", description="默认仅本书；global=跨书补位池")
+    favorite: bool = Field(False, description="是否收藏；批量入册默认否")
+
+
 class AuthorSampleResponse(AuthorSampleBase):
     """作者样本响应。"""
     id: UUID

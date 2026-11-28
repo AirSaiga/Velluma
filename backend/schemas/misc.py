@@ -141,6 +141,48 @@ class InspirationResponse(BaseModel):
     inspirations: List[InspirationIdea] = Field(..., min_length=1)
 
 
+class TopicResearchRequest(BaseModel):
+    """创建页公开题材调研；preference 仅作检索与创作偏好。"""
+    preference: Optional[str] = Field(default=None, max_length=200)
+    work_kind: Literal["novel", "short_story", "both"] = "both"
+
+
+class TopicResearchSource(BaseModel):
+    id: str
+    title: str
+    url: str
+    snippet: str
+
+
+class TopicResearchOriginality(BaseModel):
+    """构思与本次真实来源的确定性查重结果，不代表绝对原创保证。"""
+    status: Literal["checked"]
+    checked_sources: int = Field(ge=0)
+    longest_match: int = Field(ge=0)
+    matched_source_ids: List[str] = Field(default_factory=list)
+
+
+class TopicResearchIdea(BaseModel):
+    title: str
+    genre: str
+    premise: str
+    protagonist: str
+    core_conflict: str
+    opening_hook: str
+    why_now: str
+    feasibility: str
+    work_kind: Literal["novel", "short_story"]
+    source_ids: List[str] = Field(..., min_length=1)
+    originality: TopicResearchOriginality
+
+
+class TopicResearchResponse(BaseModel):
+    researched_at: str
+    summary: str
+    sources: List[TopicResearchSource] = Field(..., min_length=1, max_length=12)
+    ideas: List[TopicResearchIdea] = Field(..., min_length=1, max_length=4)
+
+
 class ProxyConfig(BaseModel):
     enabled: bool
     url: str

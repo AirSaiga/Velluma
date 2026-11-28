@@ -25,7 +25,7 @@ db_sqlite 包自测（SQLite 后端迁移准备期的回归闸门）。
 运行：`.venv/Scripts/python.exe -m pytest backend/db_sqlite/test_db_sqlite.py -v`
 
 覆盖面（与切换风险一一对应）：
-- 建表：31 张 ORM 表全部落库（方言类型适配有效性）
+- 建表：37 张 ORM 表全部落库（方言类型适配有效性）
 - CRUD 往返：UUID 主键 / JSONB dict+list / Float / DateTime 读写无损
 - 外键级联：fresh 连接上 CASCADE 生效（连接级 pragma 钩子逐连接生效，
   防"池复用巧合"假阳性）
@@ -79,7 +79,7 @@ def test_create_all_builds_every_table(tmp_path):
         actual = _table_names(engine)
         missing = expected - actual
         assert not missing, f"缺表: {missing}"
-        assert len(expected) == 35, f"ORM 表数变化: {len(expected)}（新增表请同步更新本断言；B1 world_event_edges、B2 world_intents、B4 world_depictions、B8 world_digest_sections）"
+        assert len(expected) == 42, f"ORM 表数变化: {len(expected)}（新增表请同步更新本断言；story_graphs 五表随故事画布入册）"
     finally:
         asyncio.run(engine.dispose())
 

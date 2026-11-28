@@ -70,6 +70,9 @@ class ChapterUpdate(BaseModel):
     title: Optional[str] = Field(None, max_length=500)
     outline_text: Optional[str] = None
     content_text: Optional[str] = None
+    # 可选 CAS：请求方带上「我以为的库内正文版本」（sha256），不一致 → 409 content_changed。
+    # 稿纸旧失败保存重试用它防止覆盖故事画布/另一窗口的新稿；普通自动保存不传。
+    base_content_hash: Optional[str] = Field(None, max_length=64)
     summary: Optional[str] = None
     status: Optional[str] = None
     map_activity_range: Optional[str] = None

@@ -65,6 +65,8 @@ async def init_db_sqlite(engine, sessionmaker: Optional[Any] = None) -> None:
         await conn.run_sync(Base.metadata.create_all)
         await run_migrations_sqlite(conn, MIGRATIONS)
         await _migrate_legacy_profile_keys_sqlite(conn)
+        from backend.database import _migrate_book_work_kind
+        await _migrate_book_work_kind(conn)
 
     if sessionmaker is not None:
         await _seed_system_cliches_sqlite(sessionmaker)

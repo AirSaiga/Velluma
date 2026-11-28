@@ -122,6 +122,21 @@ def _critique_text_window(text: str) -> str:
     )
 
 
+def _soft_text(value: Any, default: str) -> str:
+    """软约束字段转文本：世界页来源的章卡字段可能是 list/dict（旧路径是字符串），
+    直接切片会抛 `unhashable type: 'slice'`，审阅整段缺席（故事画布实机验收抓出）。"""
+    if value is None or value == "" or value == []:
+        return default
+    if isinstance(value, str):
+        return value
+    try:
+        import json as _json
+
+        return _json.dumps(value, ensure_ascii=False)
+    except Exception:
+        return str(value)
+
+
 async def _llm_critique(text: str, bundle) -> Dict:
     """LLM 整章审阅（Phase D 加固：注入 Canon 真相文本——语义级泄密/矛盾检查
     此前只能赌模型裸审，prompt 里恰恰没有真相；截 1500 字防膨胀）。"""
@@ -136,13 +151,13 @@ async def _llm_critique(text: str, bundle) -> Dict:
 {canon_context or '（无 Canon 记录）'}
 
 # 本章必达事件（校对覆盖）
-{soft.get('must_hit_events', '（无）')}
+{_soft_text(soft.get('must_hit_events'), '（无）')[:600]}
 
 # 开放伏笔（检查是否收束）
-{soft.get('open_hooks', '（无）')[:300]}
+{_soft_text(soft.get('open_hooks'), '（无）')[:300]}
 
 # 角色此刻状态（检查是否 OOC）
-{soft.get('character_dynamics', '（无）')[:300]}
+{_soft_text(soft.get('character_dynamics'), '（无）')[:300]}
 
 审阅。输出 JSON：
 {{"issues": [{{"severity": "warning|info", "category": "consistency|plot|foreshadow|character", "detail": "..."}}], "verdict": "pass|needs_revision"}}"""
