@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -485,6 +486,9 @@ def backup_db(db_path: Path) -> Path:
     stamp = time.strftime("%Y%m%d-%H%M%S")
     bak = bak_dir / f"{db_path.stem}.pre-hygiene-{stamp}{db_path.suffix}"
     shutil.copy2(db_path, bak)
+    # mtime=备份动作时刻：copy2 保留源文件 mtime，源库静默期（长期零写入）mtime
+    # 冻结会让 ls -t 排序退化成任意序、滚动清理误删新备份（2026-11-01 实测踩过）
+    os.utime(bak)
     return bak
 
 

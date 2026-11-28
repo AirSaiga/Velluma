@@ -84,6 +84,7 @@ gui-test-screenshots/
 tmp_*.py
 scratch_*.py
 tmp_research/
+.tmp_*/
 
 # ---- OS ----
 .DS_Store

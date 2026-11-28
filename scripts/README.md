@@ -24,6 +24,9 @@ scripts/
 ├── macos/                     # macOS/Linux · 同两模式
 │   ├── dev/                   #   start-all.sh + 三件单服务脚本（与 Windows dev 同契约）
 │   └── prod/                  #   start-all.sh + 三件（与 Windows prod 同契约）
+├── prototype/                 # 独立设计原型预览（无后端 / Vite / Electron）
+│   ├── start-macos.bat / .ps1 #   Windows 打开 macOS 风格原型
+│   └── start-macos.sh         #   macOS/Linux 打开同一原型
 ├── stop-velluma.bat / .ps1 / .sh  # 全局一键收摊（dev/prod/monitor 通用，三平台各一件）
 ├── check_launcher_contract.py # 契约自检（CI 阻断步，见「契约自检」节）
 └── *.py                       # 工具脚本（非启动，见「工具脚本」节）
@@ -78,6 +81,24 @@ scripts/
 ./scripts/macos/dev/start-all.sh             # 开发（热重载）
 ./scripts/macos/prod/start-all.sh            # 生产体验
 ./scripts/macos/dev/start-all.sh --dry-run   # 试跑
+```
+
+## prototype/（独立设计原型预览）
+
+`start-macos.*` 只打开 `docs/design/velluma-one/prototype-macos.html`，不启动真实服务、不写端口文件、不落日志，也不参与 `stop-velluma` 收摊。默认进入写作台 Light；可用参数直达其他视图、Dark 或减少动效：
+
+```powershell
+.\scripts\prototype\start-macos.bat
+.\scripts\prototype\start-macos.bat -View library -Mode dark
+.\scripts\prototype\start-macos.bat -View writing -ReduceMotion
+.\scripts\prototype\start-macos.bat -DryRun
+```
+
+```bash
+./scripts/prototype/start-macos.sh
+./scripts/prototype/start-macos.sh --view library --mode dark
+./scripts/prototype/start-macos.sh --view writing --reduce-motion
+./scripts/prototype/start-macos.sh --dry-run
 ```
 
 ## monitor/（网页监控台 + 后台监督者，完全隔离）
