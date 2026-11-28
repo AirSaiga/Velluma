@@ -46,8 +46,8 @@ const cancelText = computed(() => props.options?.cancelText ?? '取消')
       <p class="cd-warning-text">{{ warning }}</p>
     </div>
     <template #footer>
-      <button class="cd-btn" @click="emit('cancel')">{{ cancelText }}</button>
-      <button class="cd-btn cd-btn--confirm" @click="emit('confirm')">{{ confirmText }}</button>
+      <button type="button" class="cd-btn" @click="emit('cancel')">{{ cancelText }}</button>
+      <button type="button" class="cd-btn cd-btn--confirm" @click="emit('confirm')">{{ confirmText }}</button>
     </template>
   </ModalShell>
 </template>
@@ -86,30 +86,64 @@ const cancelText = computed(() => props.options?.cancelText ?? '取消')
 }
 
 .cd-btn {
-  padding: 8px 16px;
+  min-height: var(--control-h-lg);
+  padding: 0 var(--space-4);
   font-size: var(--text-base);
   font-weight: 500;
   color: var(--text-secondary);
-  background: var(--bg-secondary);
+  background: var(--control-surface);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--control-shadow);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（背景/文字/边框） */
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    filter var(--dur-1) var(--ease-out);
 }
 
-.cd-btn:hover {
-  background: var(--state-hover);
+.cd-btn:hover:not(:disabled) {
+  background: var(--control-surface-hover);
   color: var(--text-primary);
+  border-color: var(--hover-line);
+}
+
+.cd-btn:active:not(:disabled) {
+  background: var(--state-active); /* M3B：pressed 档 */
+}
+
+.cd-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
+  color: var(--text-primary);
+}
+
+.cd-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .cd-btn--confirm {
   color: var(--bg-canvas);
-  background: var(--danger);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--danger) 90%, #fff 10%) 0%, var(--danger) 100%);
   border-color: var(--danger);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), 0 3px 8px color-mix(in srgb, var(--danger) 22%, transparent);
 }
 
-.cd-btn--confirm:hover {
+.cd-btn--confirm:hover:not(:disabled) {
   filter: brightness(0.92);
+  color: var(--bg-canvas);
+}
+
+.cd-btn--confirm:active:not(:disabled) {
+  filter: brightness(0.85);
+}
+
+.cd-btn--confirm:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
   color: var(--bg-canvas);
 }
 </style>

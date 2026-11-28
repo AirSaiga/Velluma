@@ -71,7 +71,7 @@ const dialoguePct = computed(() => Math.round((corpus.value?.dialogue_ratio ?? 0
   <section id="style-sec-signature" class="signature">
     <template v-if="hasCorpus">
       <div class="sig-left">
-        <div class="sig-eyebrow">你 的 笔 迹</div>
+        <div class="sig-eyebrow">你的笔迹</div>
         <h2 class="sig-headline">{{ headline }}</h2>
         <p class="sig-cap">由 <b class="tnum">{{ sampleCount }}</b> 条亲笔字实测得出——不是 AI 猜的。</p>
       </div>
@@ -127,8 +127,8 @@ const dialoguePct = computed(() => Math.round((corpus.value?.dialogue_ratio ?? 0
   background-image: repeating-linear-gradient(90deg,
     transparent 0 55px,
     color-mix(in srgb, var(--cinnabar-bright) 14%, transparent) 55px 56px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--paper-edge) 68%, transparent);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-paper);
 }
 .signature::after {

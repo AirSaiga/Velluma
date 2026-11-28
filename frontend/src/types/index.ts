@@ -1,6 +1,10 @@
+export type WorkKind = 'novel' | 'short_story'
+
 export interface Book {
   id: string
   title: string
+  /** novel=长篇分章；short_story=短篇单篇正文。缺省按长篇兼容旧数据。 */
+  work_kind?: WorkKind
   genre: string
   core_motifs_taboos?: string
 }

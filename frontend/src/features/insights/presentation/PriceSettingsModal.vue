@@ -221,11 +221,13 @@ async function save() {
 .ps-input {
   padding: 4px 6px;
   font-size: var(--text-xs);
-  background: var(--bg-secondary);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xs);
+  background: var(--field-bg);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
   color: var(--text-primary);
   min-width: 0;
+  /* M5：明确属性过渡（边框/光晕），不用 transition:all */
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
 .ps-input--model {
@@ -237,9 +239,14 @@ async function save() {
   font-variant-numeric: tabular-nums;
 }
 
+.ps-input:hover:not(:disabled) {
+  border-color: var(--hover-line);
+}
+
 .ps-input:focus {
   outline: none;
   border-color: var(--accent-500);
+  box-shadow: var(--ring-soft);
 }
 
 .ps-del {
@@ -252,11 +259,22 @@ async function save() {
   cursor: pointer;
   font-size: var(--text-base);
   line-height: 1;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 
 .ps-del:hover {
   background: var(--state-hover);
   color: var(--danger);
+}
+
+.ps-del:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
+  color: var(--danger);
+}
+
+.ps-del:active {
+  background: var(--state-active);
 }
 
 .ps-add {
@@ -268,10 +286,20 @@ async function save() {
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-xs);
   cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 
 .ps-add:hover {
   border-color: var(--accent-500);
+}
+
+.ps-add:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
+}
+
+.ps-add:active {
+  background: var(--state-active);
 }
 
 .ps-warn {
@@ -295,6 +323,20 @@ async function save() {
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-xs);
   cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+
+.ps-btn:hover:not(:disabled) {
+  background: var(--state-hover);
+}
+
+.ps-btn:active:not(:disabled) {
+  background: var(--state-active);
+}
+
+.ps-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
 }
 
 .ps-btn--primary {

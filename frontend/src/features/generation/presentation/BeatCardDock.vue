@@ -8,9 +8,11 @@
  *
  * 与卡片舱的分工：卡片舱管句级（镜头碎片），走向卡舱管段落级（剧情走向）。
  */
-import { computed } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { beatDockVisible, beatDockPos, beatCards } from '../composables/useBeatDock'
+import { computeCursorDockPos } from '../composables/useSparkDock'
 import { spine, flashAnchor } from '../../workspace/composables/useChapterSpine'
+import { useFloatingLayer } from '../../../composables/useFloatingLayer'
 
 // 谋篇锚点小签（P1.4 M2）：由 serves_anchor id 查当前脉络的锚点文本（无脉络/已删=空）
 function anchorText(id: string): string {
@@ -24,10 +26,50 @@ const emit = defineEmits<{
   pick: [card: DirectionCard | null]
 }>()
 
-const style = computed(() => ({
-  top: `${beatDockPos.value.top}px`,
-  left: `${beatDockPos.value.left}px`,
-}))
+// ---- 浮层几何（M6A §1：不再直接用未钳位 beatDockPos）----
+// 实际 DOM 尺寸经 ResizeObserver 测量；锚每次重算取光标实况（scroll/resize 时
+// 卡舱跟着光标走，而不是停在打开瞬间的旧坐标）；钳位/翻转/maxHeight 由
+// useFloatingLayer（shared/utils/floatGeometry 纯函数）承担。
+const dockRef = ref<HTMLElement | null>(null)
+const dockSize = ref({ width: 420, height: 200 })
+let dockResizeObserver: ResizeObserver | null = null
+
+const { pos, maxHeight, recalc } = useFloatingLayer({
+  open: beatDockVisible,
+  anchor: () => {
+    // 优先取光标实况（编辑器滚动后仍贴光标）；取不到（如句柄失效）退回
+    // 打开瞬间写入的 beatDockPos。锚点上提 gap，配合 prefer='below' 复原
+    // 原 top = 光标下缘 + 8 的语义。
+    const live = computeCursorDockPos()
+    const p = live ?? beatDockPos.value
+    return { x: p.left, y: Math.max(0, p.top - 8) }
+  },
+  size: dockSize,
+  placement: { prefer: 'below', flip: true, align: 'start', gap: 8, margin: 8 },
+})
+
+watch(beatDockVisible, async (open) => {
+  dockResizeObserver?.disconnect()
+  dockResizeObserver = null
+  if (!open) return
+  await nextTick()
+  const el = dockRef.value
+  if (!el) return
+  dockSize.value = { width: el.offsetWidth, height: el.offsetHeight }
+  recalc()
+  if (typeof ResizeObserver === 'undefined') return
+  dockResizeObserver = new ResizeObserver((entries) => {
+    const last = entries[entries.length - 1]?.contentRect
+    if (last) dockSize.value = { width: last.width, height: last.height }
+    recalc()
+  })
+  dockResizeObserver.observe(el)
+})
+
+onBeforeUnmount(() => {
+  dockResizeObserver?.disconnect()
+  dockResizeObserver = null
+})
 
 function onPick(card: DirectionCard | null) {
   emit('pick', card)
@@ -39,8 +81,13 @@ function onPick(card: DirectionCard | null) {
     <Transition name="beat-dock">
       <div
         v-if="beatDockVisible"
+        ref="dockRef"
         class="beat-dock elev-2"
-        :style="style"
+        :style="{
+          top: pos.top + 'px',
+          left: pos.left + 'px',
+          maxHeight: maxHeight !== null ? maxHeight + 'px' : undefined,
+        }"
         @mousedown.prevent
       >
         <div class="beat-dock__title">接下来几段往哪写？</div>
@@ -105,6 +152,9 @@ function onPick(card: DirectionCard | null) {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* M6A：视口不足时按 useFloatingLayer 给的 maxHeight 截断，卡列表内部滚动 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 :root.dark .beat-dock {
@@ -121,6 +171,7 @@ function onPick(card: DirectionCard | null) {
 
 .beat-dock__card {
   display: flex;
+  flex-shrink: 0; /* 卡舱内部滚动时卡片不压缩变形 */
   align-items: flex-start;
   gap: 8px;
   padding: 6px 8px;

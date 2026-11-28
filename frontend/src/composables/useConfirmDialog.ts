@@ -5,6 +5,8 @@ interface DialogRequest {
   id: number
   options: ConfirmDialogOptions
   resolve: (value: boolean) => void
+  /** 发起对话框的组件实例（按身份比较，不读其字段）：只清理自己的请求 */
+  owner: unknown
 }
 
 const visible = ref(false)
@@ -22,6 +24,32 @@ function processQueue() {
   }
 }
 
+/**
+ * 组件卸载时只收回**它自己发起**的对话框请求。
+ *
+ * 2026-11-28 实机事故（故事画布第二轮验收）：此前卸载任意一个调用过 useConfirmDialog 的
+ * 组件都会 cleanupAll——把别的组件正在显示的对话框一律按「取消」结清。作者从画布回到稿纸
+ * 时，稿纸刚弹出的「旧草稿恢复」对话框被随后卸载的画布组件按取消收掉，草稿被静默丢弃。
+ */
+function cleanupOwned(owner: unknown) {
+  const mine = (r: DialogRequest) => r.owner === owner
+  for (let i = queue.value.length - 1; i >= 0; i--) {
+    const req = queue.value[i]
+    if (mine(req)) {
+      queue.value.splice(i, 1)
+      req.resolve(false)
+    }
+  }
+  if (currentRequest && mine(currentRequest)) {
+    currentRequest.resolve(false)
+    currentRequest = null
+    visible.value = false
+    options.value = null
+    setTimeout(processQueue, 50)
+  }
+}
+
+/** 全量清空（仅应用级场景使用；普通组件卸载走 cleanupOwned） */
 function cleanupAll() {
   while (queue.value.length > 0) {
     const req = queue.value.shift()
@@ -38,13 +66,13 @@ function cleanupAll() {
 export function useConfirmDialog() {
   const instance = getCurrentInstance()
   if (instance) {
-    onUnmounted(cleanupAll)
+    onUnmounted(() => cleanupOwned(instance))
   }
 
   const show = (opts: ConfirmDialogOptions): Promise<boolean> => {
     return new Promise((resolve) => {
       const id = nextId++
-      queue.value.push({ id, options: opts, resolve })
+      queue.value.push({ id, options: opts, resolve, owner: instance })
       processQueue()
     })
   }

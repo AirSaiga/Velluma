@@ -37,7 +37,7 @@ const groups: CheatGroup[] = [
   },
   {
     title: '屏幕上有幽灵草稿时',
-    note: '灰绿色那段 AI 字',
+    note: '浅蓝色那段 AI 字',
     items: [
       { keys: ['Tab'], action: '采纳为正文' },
       { keys: ['Enter'], action: '暂留：停在原地', note: '回来 Tab 转正 / Esc 丢弃' },
@@ -68,9 +68,9 @@ const groups: CheatGroup[] = [
   <ModalShell title="快捷键一览" width="34rem" @close="emit('close')">
     <div class="sc-groups">
       <section v-for="g in groups" :key="g.title">
-        <h4 class="sc-group-title">
+        <h2 class="sc-group-title">
           {{ g.title }}<span v-if="g.note" class="sc-group-note">（{{ g.note }}）</span>
-        </h4>
+        </h2>
         <ul class="sc-list">
           <li v-for="item in g.items" :key="item.action" class="sc-item">
             <div class="sc-keys">

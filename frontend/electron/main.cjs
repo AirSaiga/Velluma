@@ -299,7 +299,7 @@ function createLoadingWindow() {
       width: 40px;
       height: 40px;
       border: 3px solid rgba(255,255,255,0.1);
-      border-top-color: #00d4aa;
+      border-top-color: #60a5fa;
       border-radius: 50%;
       animation: spin 1s linear infinite;
       margin-bottom: 20px;
@@ -346,12 +346,17 @@ async function createMainWindow() {
       }
     }
     
+    const isMac = process.platform === 'darwin'
     const win = new BrowserWindow({
       width: 1400,
       height: 900,
-      // V3.1 F2：三栏布局（binder + 编辑器 + inspector）需要更宽的最小窗口
-      minWidth: 1200,
+      // M6A：三栏最小宽度收至 1093（M6 验收契约），minHeight 700 保持
+      minWidth: 1093,
       minHeight: 700,
+      // Windows 保持原生标题栏；macOS 用 hiddenInset 让 52px AppTopbar 顶到窗沿
+      // （-webkit-app-region:drag 拖动区在 AppTopbar 内实现）。不为浏览器/Windows
+      // 添加任何假窗口控制（无三彩点、无假最小化/关闭按钮）。
+      ...(isMac ? { titleBarStyle: 'hiddenInset' } : {}),
       show: true,
       icon: join(__dirname, 'app-icon.png'),  // 应用图标唯一源——窗口左上角/任务栏/打包 exe 都从它出
       webPreferences: {
@@ -380,12 +385,12 @@ async function createMainWindow() {
             ...details.responseHeaders,
             // script-src 不含 unsafe-eval/unsafe-inline：Vite dev 走原生 ESM + ws HMR，
             // 均不需要二者；保留会触发 Electron 的 Insecure CSP 安全警告。
-            // index.html 内联防闪脚本以 sha256 hash 放行——hash 按 LF 归一化后的脚本
-            // 文本计算（HTML 解析器会把 CRLF 归一为 LF）；改防闪脚本必须重算并同步此处
-            // img-src：外观纹理/自定义背景是 data:image/svg+xml 与压缩产物 data URL
-            // （useAppearance.ts/AppearancePanel.vue），blob: 是图片压缩解码中转，
-            // 后端 localhost 是世界页底图（Leaflet ImageOverlay 直连 :8002 段）
-            'Content-Security-Policy': ["default-src 'self'; script-src 'self' 'sha256-cYp2XYhQFdE+TDwcR5h3VNrB5Od7GHzE5eMVgVUuKzY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://localhost:* http://127.0.0.1:*; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*"]
+            // index.html 内联防闪脚本（v2 外观迁移）以 sha256 hash 放行——hash 按 LF 归一化后的脚本
+            // 文本计算（HTML 解析器会把 CRLF 归一为 LF）；改防闪脚本必须重算并同步此处。
+            // 核对命令（在 frontend/ 下）：node -e "const fs=require('fs'),c=require('crypto');const m=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*?)<\/script>/);console.log('sha256-'+c.createHash('sha256').update(m[1].replace(/\r\n/g,'\n'),'utf8').digest('base64'))"
+            // img-src：blob: 是图片压缩解码中转，后端 localhost 是世界页底图
+            // （Leaflet ImageOverlay 直连 :8002 段）；旧自定义背景/纹理 data URL 已随 v2 退役
+            'Content-Security-Policy': ["default-src 'self'; script-src 'self' 'sha256-MP248BGMcIJZi6rLr08WFji1M0AqXOeLU1u9M30qS6s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://localhost:* http://127.0.0.1:*; connect-src 'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*"]
           }
         })
       })
@@ -413,7 +418,11 @@ async function createMainWindow() {
         }
       }
     } else {
-      win.loadFile(join(__dirname, '../dist/index.html'))
+      // file:// 没有 dev 代理，渲染进程经查询参数拿到启动器协商后的真实后端端口。
+      // 不改变既有后端启动/端口文件契约，也避免固定回退到错误端口。
+      win.loadFile(join(__dirname, '../dist/index.html'), {
+        query: { backendPort: String(backendResult.port) },
+      })
     }
     
     return { win, backendPort: backendResult.port, vitePort }

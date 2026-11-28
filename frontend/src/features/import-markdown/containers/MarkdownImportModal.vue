@@ -227,7 +227,7 @@ const emit = defineEmits<{
 
       <!-- 底部操作（仅 preview 步骤显示返回） -->
       <template v-if="step === 'preview'" #footer>
-        <button class="btn-secondary" @click="handleBack">
+        <button class="btn-secondary btn-ghost" @click="handleBack">
           <Icon name="arrow-left" :size="14" />
           <span>重新选择</span>
         </button>
@@ -256,7 +256,6 @@ const emit = defineEmits<{
 
 .step-dot.current {
   background: var(--accent-600);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-500) 20%, transparent);
 }
 
 .modal-body {
@@ -264,24 +263,5 @@ const emit = defineEmits<{
   overflow-y: auto;
   padding: 1.25rem;
   min-height: 0;
-}
-
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.4375rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
-}
-
-.btn-secondary:hover {
-  background: var(--state-hover);
 }
 </style>

@@ -222,6 +222,9 @@ export interface FinishReport {
   report?: {
     chapter_id?: string
     word_count?: number
+    /** 正文不足 200 字时后处理整体跳过（skipped=true，reason=正文不足）——如实降级 */
+    skipped?: boolean
+    reason?: string
     sentence_defects?: any[]
     /** 谋篇附注（P1.4 §3.5：未兑现 pending 锚点，仅提示不阻塞） */
     spine_note?: string

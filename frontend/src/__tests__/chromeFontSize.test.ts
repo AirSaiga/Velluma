@@ -4,9 +4,10 @@ import { join, relative } from 'node:path'
 
 /**
  * Chrome 无 <12px 对拍（06 §8-N1）：
- * 豁免面（古地图三容器/书封/预览 PRESETS）与纸面/编辑器作用域之外，
+ * 豁免面（古地图三容器/书封）与纸面/编辑器作用域之外，
  * 所有 font-size 不得低于 12px（--text-xs 是全产品最低可读档，00 期 §2.1）。
  * 裸 px 与 <0.75rem 一并扫描；❦ 饰符（.empty-state::before）是装饰图形非文字，豁免。
+ * （旧预览 PRESETS 豁免随 appearancePreviewPresets.ts 退役移除——M6A 清理。）
  */
 
 const SRC = join(__dirname, '..')
@@ -15,7 +16,6 @@ const EXEMPT_FILES = new Set([
   'WorldView.vue',
   'WorldTimeline.vue',
   'LibraryView.vue',
-  'appearancePreviewPresets.ts',
 ])
 const SKIP_DIRS = new Set(['__tests__', '_deprecated', 'node_modules'])
 

@@ -96,7 +96,7 @@ function handleClose() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-primary);
+  background: var(--surface-panel);
   overflow: hidden;
 }
 
@@ -105,7 +105,8 @@ function handleClose() {
   flex-shrink: 0;
   padding: 14px 16px;
   border-bottom: 1px solid var(--line-faint);
-  background: var(--bg-primary);
+  background: linear-gradient(180deg, var(--chrome-start) 0%, var(--surface-panel) 100%);
+  box-shadow: var(--chrome-highlight);
 }
 
 .panel-header-main {
@@ -173,7 +174,7 @@ function handleClose() {
 .loading-spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid var(--surface-overlay);
+  border: 2px solid var(--line-faint);
   border-top-color: var(--accent-500);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -193,12 +194,13 @@ function handleClose() {
   border-radius: var(--radius-sm);
   border: none;
   cursor: pointer;
-  transition: all var(--dur-3) var(--ease-out);
+  /* M5：all→白名单（底色/文字/光晕） */
+  transition: background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out);
   white-space: nowrap;
 }
 
 .panel-action-btn.variant-default {
-  background: var(--surface-overlay);
+  background: var(--surface-well);
   color: var(--text-secondary);
 }
 
@@ -209,12 +211,12 @@ function handleClose() {
 
 .panel-action-btn.variant-primary {
   background: var(--accent-500);
-  color: var(--bg-canvas);
+  color: var(--accent-contrast);
 }
 
+/* 细线语言：主操作 hover 只加深底色，不投辉光 */
 .panel-action-btn.variant-primary:hover:not(:disabled) {
   background: var(--accent-600);
-  box-shadow: var(--glow-accent);
 }
 
 .panel-action-btn.variant-danger {
@@ -242,12 +244,13 @@ function handleClose() {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-3) var(--ease-out);
+  /* M5：all→白名单（底色/文字） */
+  transition: background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out);
   margin-left: 4px;
 }
 
 .panel-close-btn:hover {
-  background: var(--surface-overlay);
+  background: var(--state-hover);
   color: var(--text-primary);
 }
 

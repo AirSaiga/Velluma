@@ -22,12 +22,15 @@ import { mapTrackedPositions } from '../features/generation/composables/useGhost
 import ChineseTypography, { normalizeDocumentPunctuation } from '../extensions/chineseTypography'
 import EditorFind from '../extensions/editorFind'
 import { stripForeignInlineStyles, FOREIGN_MARK_NAMES } from '../extensions/foreignStyles'
+import SceneBlock, { stripSceneMarkersForPasteHtml } from '../extensions/SceneBlock'
 import { buildEntityMentionExtensions } from '../extensions/entityMention'
 import { registerChapterEditor } from '../features/chapter-editor/editorHandle'
 import { noHistory, setContentNoHistory } from '../features/chapter-editor/noHistory'
 import { useEditorFind } from '../features/chapter-editor/composables/useEditorFind'
 import EditorFindBar from '../features/chapter-editor/presentation/EditorFindBar.vue'
 import { useEscStack } from '../composables/useEscStack'
+import { useFloatingLayer } from '../composables/useFloatingLayer'
+import { contextSelectionKeyword, isToolbarFocusShortcut } from '../shared/utils/selectionToolbar'
 import { reapGhostIfDead } from '../features/generation/composables/useGhostDraft'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -121,7 +124,9 @@ const AI_INTENT_MODE_STORAGE_KEY = 'velluma_ai_intent_mode'
 const editorContainerRef = ref(null)
 const selectionMenuRef = ref(null)
 const showSelectionMenu = ref(false)
-const selectionMenuPos = ref({ top: 0, left: 0 })
+// 浮层锚（选区首末的视口坐标；null=锚不可用不重算）。M6A：选区工具条改
+// fixed 定位 + useFloatingLayer 实际尺寸钳位，锚直接存视口矩形。
+const selectionAnchorRect = ref(null)
 const optimizationInstruction = ref('')
 const currentSelection = ref(null)
 const optimizationState = ref('idle') // 'idle' | 'toolbar' | 'input' | 'processing' | 'reviewing'
@@ -150,6 +155,68 @@ const lastAppliedOptimization = ref(null)
 let undoHintTimer = null
 let selectionDebounceTimer = null
 const pendingExternalUpdate = ref(null)
+
+// ===== 选区工具条浮层几何（M6A：fixed + useFloatingLayer 实际尺寸）=====
+const selectionMenuSize = ref({ width: 320, height: 40 })
+let selectionMenuResizeObserver = null
+let _selectionEscId = null
+// 滚动/缩放时从 TipTap 文档位置重取视口坐标；只存打开瞬间的锚快照会让
+// fixed 工具条悬在原位、与已滚走的选区脱节。快照仅作句柄暂不可用时的兜底。
+const resolveSelectionAnchorRect = () => {
+  const selection = currentSelection.value
+  if (selection && editor.value) {
+    try {
+      const startCoords = editor.value.view.coordsAtPos(selection.from)
+      const endCoords = editor.value.view.coordsAtPos(selection.to)
+      return {
+        top: Math.min(startCoords.top, endCoords.top),
+        bottom: Math.max(startCoords.bottom, endCoords.bottom),
+        left: Math.min(startCoords.left, endCoords.left),
+        right: Math.max(startCoords.right, endCoords.right),
+      }
+    } catch {}
+  }
+  return selectionAnchorRect.value
+}
+const { pos: selectionMenuPos, maxHeight: selectionMenuMaxHeight, recalc: recalcSelectionMenu } = useFloatingLayer({
+  open: showSelectionMenu,
+  anchor: resolveSelectionAnchorRect,
+  size: selectionMenuSize,
+  placement: { prefer: 'above', flip: true, align: 'start', gap: 10, margin: 8 },
+})
+watch(showSelectionMenu, async (open) => {
+  // 与查找条/Inspector 共用全局 Esc 栈：正文或工具条焦点都可关闭，
+  // 会话幽灵/卡舱已消费时由 defaultPrevented 让位，一次只剥一层。
+  if (open && !_selectionEscId) {
+    _selectionEscId = pushEsc(() => resetOptimization(), 'selection-toolbar')
+  } else if (!open && _selectionEscId) {
+    removeEsc(_selectionEscId)
+    _selectionEscId = null
+  }
+  selectionMenuResizeObserver?.disconnect?.()
+  selectionMenuResizeObserver = null
+  if (!open) return
+  await nextTick()
+  const el = selectionMenuRef.value
+  if (!el) return
+  selectionMenuSize.value = { width: el.offsetWidth, height: el.offsetHeight }
+  recalcSelectionMenu()
+  if (typeof ResizeObserver === 'undefined') return
+  selectionMenuResizeObserver = new ResizeObserver((entries) => {
+    const last = entries[entries.length - 1]?.contentRect
+    if (last) selectionMenuSize.value = { width: last.width, height: last.height }
+    recalcSelectionMenu()
+  })
+  selectionMenuResizeObserver.observe(el)
+})
+onBeforeUnmount(() => {
+  selectionMenuResizeObserver?.disconnect?.()
+  selectionMenuResizeObserver = null
+  if (_selectionEscId) {
+    removeEsc(_selectionEscId)
+    _selectionEscId = null
+  }
+})
 
 const hasSelection = computed(() => {
   if (!editor.value) return false
@@ -414,6 +481,9 @@ const editor = useEditor({
     StarterKit.configure({
       history: { depth: 100, newGroupDelay: 500 },
     }),
+    // 故事画布·稳定场景身份（设计稿 21）：稿纸里由画布采纳/亲笔建立的场景块
+    // <section data-story-node-id> 随输入/撤销/保存存活；粘贴一律解包（不复制标识）
+    SceneBlock,
     BubbleMenuExtension.configure({
       pluginKey: 'bubbleMenu',
     }),
@@ -462,7 +532,7 @@ const editor = useEditor({
     // 粘贴净化（2026-09-10）：剥掉外来行内长相样式（颜色/底色/字体族字号）——
     // 深色主题下粘进来的深色字会变成「纸面隐身」，而作者在主题里找不到原因。
     // 粗体/斜体/下划线等排版意图保留（判据见 extensions/foreignStyles.ts）。
-    transformPastedHTML: (html) => stripForeignInlineStyles(html),
+    transformPastedHTML: (html) => stripForeignInlineStyles(stripSceneMarkersForPasteHtml(html)),
     // W2 情境浮卡：点击 @/# 提及节点 → 按实体 id 直取浮卡（旁路通知，不拦截默认行为）
     handleClick: (view, pos, event) => {
       const isMention = (n) =>
@@ -479,6 +549,14 @@ const editor = useEditor({
           source: 'mention',
           x: event.clientX,
           y: event.clientY + 10,
+          anchor: () => {
+            try {
+              const coords = editor.value?.view.coordsAtPos(pos)
+              return coords ? { x: coords.left, y: coords.bottom + 10 } : null
+            } catch {
+              return null
+            }
+          },
           entityId: node.attrs.id || null,
           entityKind: node.type.name === 'charMention' ? 'character' : 'asset',
         })
@@ -545,19 +623,17 @@ const editor = useEditor({
         return
       }
       
-      // 3. 执行显示逻辑
+      // 3. 执行显示逻辑：锚=选区首末的视口坐标（fixed 浮层直接用视口系），
+      //    钳位/翻转/maxHeight 交给 useFloatingLayer（几何见 floatGeometry.ts）
       const startCoords = editor.view.coordsAtPos(current.from)
-      const containerRect = editorContainerRef.value.getBoundingClientRect()
-      
-      let top = startCoords.top - containerRect.top - 50
-      let left = startCoords.left - containerRect.left
-      
-      if (top < 0) top = startCoords.bottom - containerRect.top + 10
-      if (left < 0) left = 0
-      if (left + 300 > containerRect.width) left = containerRect.width - 300
+      const endCoords = editor.view.coordsAtPos(current.to)
+      selectionAnchorRect.value = {
+        top: Math.min(startCoords.top, endCoords.top),
+        bottom: Math.max(startCoords.bottom, endCoords.bottom),
+        left: Math.min(startCoords.left, endCoords.left),
+        right: Math.max(startCoords.right, endCoords.right),
+      }
 
-      selectionMenuPos.value = { top, left }
-      
       currentSelection.value = {
           from: current.from,
           to: current.to,
@@ -568,13 +644,9 @@ const editor = useEditor({
       
       showSelectionMenu.value = true
       optimizationState.value = 'toolbar'
-      // 浮卡锚点用视口坐标（卡体 Teleport 到 body，fixed 定位）
-      const cardCoords = editor.view.coordsAtPos(current.from)
-      emitEntityFocus(currentSelection.value.text, {
-        source: 'selection',
-        x: cardCoords.left,
-        y: cardCoords.bottom + 10,
-      })
+      // M6A 浮层互斥：短实体选区自动层最多一个——选区只自动弹工具条，
+      // 情境浮卡改由工具条上明确的「情境」动作按当前选区坐标打开（复用
+      // emitEntityFocus 同一条链，不新造第二套卡）。长选区本就不出卡，规则不变。
     }, SELECTION_DEBOUNCE_MS) // 延迟以确保选区稳定
   }
 })
@@ -627,6 +699,35 @@ function handleFindShortcut(e) {
   e.stopPropagation()
   openFind()
 }
+
+/**
+ * Alt+F10（M6A 键盘缺口补齐）：选区工具条在屏时把焦点移进工具条第一个可操
+ * 作按钮（不打开第二浮层、不收选区——伪造高亮保持视觉）；再按一次回正文。
+ * Esc 走工具条既有 @keydown.esc 路径（handleEscapeShortcut 分层退出）。
+ * 挂 editorContainerRef（正文/工具条有焦点都生效），IME 组合态不触发，
+ * 不占用正文 Tab（ProseMirror 默认 Tab 行为不动）。
+ */
+function handleToolbarFocusShortcut(e) {
+  if (!isToolbarFocusShortcut(e)) return
+  if (!showSelectionMenu.value) return
+  e.preventDefault()
+  const menuEl = selectionMenuRef.value
+  if (!menuEl) return
+  const focusInMenu = menuEl.contains(document.activeElement)
+  if (focusInMenu) {
+    // 重复按 → 回正文（editor.md 惯用法：view.focus() 而非 commands.focus()）
+    if (editor.value) {
+      editor.value.commands.setFakeSelection(false)
+      editor.value.view.focus()
+    }
+    return
+  }
+  const first = menuEl.querySelector('button:not([disabled])')
+  if (!first) return
+  if (editor.value) editor.value.commands.setFakeSelection(true)
+  first.focus()
+}
+
 
 const setFindReplacement = (value) => {
   findReplacement.value = value
@@ -774,6 +875,7 @@ onBeforeUnmount(() => {
   registerChapterEditor(null)
   document.removeEventListener('mousedown', handleSelectionMenuOutsidePress)
   editorContainerRef.value?.removeEventListener('keydown', handleFindShortcut)
+  editorContainerRef.value?.removeEventListener('keydown', handleToolbarFocusShortcut)
   if (_findEscId) {
     removeEsc(_findEscId)
     _findEscId = null
@@ -784,6 +886,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   document.addEventListener('mousedown', handleSelectionMenuOutsidePress)
   editorContainerRef.value?.addEventListener('keydown', handleFindShortcut)
+  editorContainerRef.value?.addEventListener('keydown', handleToolbarFocusShortcut)
 })
 
 const toggleBold = () => editor.value.chain().focus().toggleBold().run()
@@ -897,6 +1000,45 @@ const handleOptimizeSelection = () => {
   // 不要清空 instruction，也不要关闭菜单
   // optimizationInstruction.value = ''
   // showSelectionMenu.value = false
+}
+
+/**
+ * M6A「情境」动作：按当前选区坐标打开 WorldContextCard 并关闭工具条。
+ * 复用 emitEntityFocus（source='selection'）同一条链——不新造第二套卡。
+ * 只收工具条状态，不清 currentSelection、不发关闭浮卡的空载荷（否则刚
+ * 打开的卡会被同一次点击关掉）。可发性判据纯函数化见 selectionToolbar.ts。
+ */
+const contextActionUsable = computed(() => contextSelectionKeyword(currentSelection.value?.text || '') !== null)
+const openContextCardFromToolbar = () => {
+  const kw = contextSelectionKeyword(currentSelection.value?.text || '')
+  if (!kw || !editor.value || !currentSelection.value) return
+  let coords = null
+  try {
+    coords = editor.value.view.coordsAtPos(currentSelection.value.from)
+  } catch {
+    coords = null
+  }
+  if (!coords) return
+  emitEntityFocus(kw, {
+    source: 'selection',
+    x: coords.left,
+    y: coords.bottom + 10,
+    // 浮卡打开后继续滚动正文，锚仍追随同一选区，而非冻结在点击时坐标。
+    anchor: () => {
+      try {
+        const live = editor.value?.view.coordsAtPos(currentSelection.value?.from)
+        return live ? { x: live.left, y: live.bottom + 10 } : null
+      } catch {
+        return null
+      }
+    },
+  })
+  optimizationState.value = 'idle'
+  showSelectionMenu.value = false
+  optimizationInstruction.value = ''
+  if (editor.value) {
+    editor.value.commands.setFakeSelection(false)
+  }
 }
 
 const openAiRewrite = async () => {
@@ -1124,8 +1266,14 @@ defineExpose({
         v-if="showSelectionMenu"
         ref="selectionMenuRef"
         tabindex="-1"
-        :style="{ top: selectionMenuPos.top + 'px', left: selectionMenuPos.left + 'px' }"
-        class="absolute z-50 bg-[var(--bg-primary)]/95 backdrop-blur border border-[var(--border-color)] rounded-xl p-2 flex items-center gap-2 shadow-[0_10px_30px_rgba(15,23,42,0.14)]"
+        role="toolbar"
+        aria-label="选区操作"
+        :style="{
+          top: selectionMenuPos.top + 'px',
+          left: selectionMenuPos.left + 'px',
+          maxHeight: selectionMenuMaxHeight !== null ? selectionMenuMaxHeight + 'px' : undefined,
+        }"
+        class="selection-toolbar fixed z-50 max-w-[calc(100vw-16px)] overflow-y-auto bg-[var(--bg-primary)]/95 backdrop-blur border border-[var(--border-color)] rounded-xl p-2 flex items-center gap-2 shadow-[0_10px_30px_rgba(15,23,42,0.14)]"
         @mousedown.prevent.stop
         @keydown.esc.prevent.stop="handleEscapeShortcut"
       >
@@ -1160,6 +1308,16 @@ defineExpose({
           class="px-2.5 py-1 text-xs rounded-md bg-accent-600 text-[var(--bg-canvas)] font-medium hover:bg-accent-500 transition-colors"
         >
           <Icon name="sparkles" :size="12" /> AI 润色/改写
+        </button>
+        <button
+          @click="openContextCardFromToolbar"
+          :disabled="!contextActionUsable"
+          class="px-2.5 py-1 text-xs rounded-md bg-[color-mix(in_srgb,var(--info)_12%,transparent)] text-[var(--info)] hover:bg-[color-mix(in_srgb,var(--info)_20%,transparent)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          :title="contextActionUsable
+            ? '看一眼选中名字的底细：此刻状态 + 最近编年史'
+            : '选中的文字须为 1-12 字的名字/别名才能查情境'"
+        >
+          <Icon name="globe" :size="12" /> 情境
         </button>
         <div class="w-px h-4 bg-[var(--border-color)]"></div>
         <button

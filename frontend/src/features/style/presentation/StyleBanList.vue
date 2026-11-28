@@ -103,19 +103,23 @@ function activeItems(): Array<{ item: NegativeItem; index: number }> {
 .ban-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
 }
+/* 视觉升级：禁词行退成清单纸上的 hairline 分隔行——去整行底色，
+   只留 hover 微沉与朱批 tick，行距放宽 */
 .ban-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--control-h-sm);
+  min-height: var(--control-h-md);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
   border-radius: var(--radius-sm);
 }
+.ban-row + .ban-row {
+  border-top: 1px solid var(--line-faint);
+}
 .ban-row:hover {
-  background: var(--state-hover);
+  background: color-mix(in srgb, var(--state-hover) 60%, transparent);
 }
 /* 朱批 tick（身份层③）：硬禁行左缘 2px 朱砂内影=红批改订记；提醒档无 tick */
 .ban-row.sev-hard {
@@ -178,15 +182,20 @@ function activeItems(): Array<{ item: NegativeItem; index: number }> {
   background: var(--danger-bg);
 }
 .empty-note {
-  padding: var(--space-2);
+  /* 空态（视觉升级）：与样本区同款纸面虚线留白框 */
+  padding: var(--space-5) var(--space-4);
   font-size: var(--text-xs);
-  line-height: var(--lh-compact);
+  line-height: var(--lh-normal);
+  text-align: center;
   color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-card) 55%, transparent);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
 }
 .ban-add {
   display: flex;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 .ban-input {
   flex: 1;
@@ -196,11 +205,13 @@ function activeItems(): Array<{ item: NegativeItem; index: number }> {
   font-size: var(--text-sm);
   color: var(--text-primary);
   background: var(--field-bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
 }
 .ban-input:focus-visible {
+  outline: none;
   border-color: var(--accent-400);
+  box-shadow: var(--ring-soft);
 }
 .ban-add-btn {
   flex-shrink: 0;
@@ -209,9 +220,10 @@ function activeItems(): Array<{ item: NegativeItem; index: number }> {
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-primary);
-  background: var(--surface-card);
-  border: 1px solid var(--border-color);
+  background: var(--control-surface);
+  border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
+  box-shadow: var(--control-shadow);
   cursor: pointer;
   white-space: nowrap;
 }

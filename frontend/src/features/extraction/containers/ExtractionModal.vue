@@ -186,7 +186,7 @@ const stepLabel: Record<string, string> = {
               <span>向量记忆</span><span>{{ session.commitStats.value.memories }}</span>
             </div>
           </div>
-          <button class="btn-primary" @click="handleClose">完成</button>
+          <button class="btn-primary btn-primary-instrument done-btn" @click="handleClose">完成</button>
         </div>
       </div>
   </ModalShell>
@@ -239,15 +239,16 @@ const stepLabel: Record<string, string> = {
 .retry-btn {
   padding: 0.4rem 1.2rem;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--accent-500);
-  color: var(--bg-canvas);
+  color: var(--accent-contrast);
   font-size: 0.875rem;
   cursor: pointer;
+  transition: background var(--dur-2) var(--ease-out);
 }
 
 .retry-btn:hover {
-  filter: brightness(1.08);
+  background: var(--accent-600);
 }
 
 .close-text-btn {
@@ -345,7 +346,7 @@ const stepLabel: Record<string, string> = {
   justify-content: space-between;
   padding: 0.375rem 0.625rem;
   font-size: 0.8125rem;
-  background: var(--bg-primary);
+  background: var(--surface-well);
   border-radius: var(--radius-xs);
 }
 
@@ -358,23 +359,8 @@ const stepLabel: Record<string, string> = {
   color: var(--text-primary);
 }
 
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1.5rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  background: var(--accent-500);
-  color: var(--bg-canvas);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--dur-2) var(--ease-out);
+/* 皮肤由 .btn-primary-instrument 提供；此处仅保留完成按钮的布局差异（顶部间距） */
+.done-btn {
   margin-top: 0.5rem;
-}
-
-.btn-primary:hover {
-  background: var(--accent-600);
 }
 </style>

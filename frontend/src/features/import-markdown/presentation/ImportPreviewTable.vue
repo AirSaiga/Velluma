@@ -142,7 +142,7 @@ function handleImport() {
     <div class="table-footer">
       <span class="entry-count">共 {{ entries.length }} 章</span>
       <button
-        class="btn-primary"
+        class="btn-primary btn-primary-instrument"
         :disabled="!canImport"
         @click="handleImport"
       >
@@ -193,7 +193,7 @@ function handleImport() {
   grid-template-columns: 32px 80px 1fr 160px 60px 100px;
   gap: 0.5rem;
   padding: 0.5rem 0.625rem;
-  background: var(--bg-tertiary);
+  background: var(--surface-well);
   border-bottom: 1px solid var(--line-faint);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -248,7 +248,7 @@ function handleImport() {
   width: 100%;
   padding: 0.25rem 0.375rem;
   font-size: 0.8125rem;
-  background: var(--bg-primary);
+  background: var(--field-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   color: var(--text-primary);
@@ -305,7 +305,8 @@ function handleImport() {
   border-radius: var(--radius-xs);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  /* M5：all→白名单（hover 变底色/文字色） */
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 
 .action-btn:hover:not(:disabled) {
@@ -333,29 +334,5 @@ function handleImport() {
 .entry-count {
   font-size: 0.8125rem;
   color: var(--text-secondary);
-}
-
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  background: var(--accent-500);
-  color: var(--bg-canvas);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background var(--dur-2) var(--ease-out);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>

@@ -15,6 +15,8 @@ const props = defineProps<{
   /** 保存状态（真实落库在 WorkspaceView，经 props 下传显示在页面头） */
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error'
   lastSavedAt?: Date | null
+  /** M6A：保存失败时刻的真实草稿状态（决定页头失败文案与承诺口径） */
+  draftAvailable?: boolean
   /** 当前章节字数（WorkspaceView 计算下传，页面头 meta 行显示） */
   wordCount?: number
   /** AI 状态短句（08 期 §4.2：顶栏退役后透传至页面头 meta 行） */
@@ -22,7 +24,7 @@ const props = defineProps<{
   aiStateError?: boolean
 }>()
 
-const emit = defineEmits(['update-chapter', 'update-meta-collapsed', 'refresh-characters', 'editor-entity-focus'])
+const emit = defineEmits(['update-chapter', 'update-meta-collapsed', 'refresh-characters', 'editor-entity-focus', 'retry-save'])
 // 警示：必须直接传入响应式 props 对象；展开 {...props} 会在 setup 时拍快照，
 // 导致 composable 内的 computed/watch 永远停留在初始值（编辑器不显示）。
 const viewModel = useChapterEditorContainer(props, emit)
@@ -59,9 +61,11 @@ defineExpose({
     :book-id="props.bookId"
     :save-status="props.saveStatus"
     :last-saved-at="props.lastSavedAt"
+    :draft-available="props.draftAvailable"
     :word-count="props.wordCount"
     :ai-state-label="props.aiStateLabel"
     :ai-state-error="props.aiStateError"
+    @retry-save="() => emit('retry-save')"
   >
     <template #page-top><slot name="page-top" /></template>
   </ChapterEditorView>

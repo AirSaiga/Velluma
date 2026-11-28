@@ -112,18 +112,23 @@ function triggerFileInput() {
   justify-content: center;
   gap: 0.375rem;
   padding: 2.5rem 1.5rem;
-  border: 2px dashed var(--border-color);
-  border-radius: var(--radius-lg);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（hover/drag 变边框底色，parsing 变透明度） */
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
   text-align: center;
-  background: var(--bg-primary);
+  background: var(--surface-well);
 }
 
-.drop-area:hover,
+.drop-area:hover {
+  border-color: color-mix(in srgb, var(--accent-500) 45%, transparent);
+  background: var(--state-hover);
+}
+
 .drop-area.drag-over {
   border-color: var(--accent-500);
-  background: var(--state-hover);
+  background: color-mix(in srgb, var(--accent-500) 6%, transparent);
 }
 
 .drop-area.parsing {

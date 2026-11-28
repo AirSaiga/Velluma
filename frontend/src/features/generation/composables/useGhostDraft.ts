@@ -498,7 +498,7 @@ export function commitGhost(): string {
     ghostSource.value === 'outline' ? 'capsule' : 'auto_ghost',
   )
   addUnreviewedMark(editor, range.from, range.to)
-  // 锁死闪烁：薄荷绿高亮脉冲一次后摘除（350ms；作者继续打字位置漂移时
+  // 锁死闪烁：蓝色高亮脉冲一次后摘除（350ms；作者继续打字位置漂移时
   // 摘除范围按原记录，Highlight 只影响底色、误摘无害）
   const flashFrom = range.from
   const flashTo = range.to
@@ -506,7 +506,7 @@ export function commitGhost(): string {
     .chain()
     .command(noHistory)
     .setTextSelection({ from: flashFrom, to: flashTo })
-    .setHighlight({ color: 'rgba(52, 211, 153, 0.28)' })
+    .setHighlight({ color: 'rgba(59, 130, 246, 0.28)' })
     .setTextSelection(flashTo)
     .run()
   setTimeout(() => {

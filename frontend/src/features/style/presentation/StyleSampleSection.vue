@@ -8,7 +8,7 @@
  *
  * 零状态坡道（设计稿 §6.3）由容器切换：无样本时整页只显示本组件的 hero 邀请形态——
  * 「整页只有一个邀请」，用户唯一付出的劳动是复制粘贴，不做任何分类选择
- * （场景类型/时期默认 general/recent，入库后可在样本卡上改）。
+ * （长文由后端自动切片并逐段识别场景，默认 recent/book，入库后可在样本卡上改）。
  */
 import { computed, ref } from 'vue'
 import Icon from '../../../components/Icon.vue'
@@ -31,7 +31,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'upload', content: string, sceneType: AuthorSampleSceneType, era: 'recent' | 'early'): void
+  (e: 'upload', content: string): void
   (e: 'delete', sampleId: string): void
   (e: 'importChapters'): void
   (e: 'importGolden'): void
@@ -39,8 +39,6 @@ const emit = defineEmits<{
 }>()
 
 const newSampleContent = ref('')
-const newSampleSceneType = ref<AuthorSampleSceneType>('general')
-const newSampleEra = ref<'recent' | 'early'>('recent')
 
 // §4.1 拆二级滚动：默认收 6 条，展开看全部（页滚动唯一）；只作用于本书段
 const SAMPLE_COLLAPSED_COUNT = 6
@@ -76,7 +74,7 @@ const sourceLabels: Record<string, string> = {
 function submit() {
   const content = newSampleContent.value.trim()
   if (!content) return
-  emit('upload', content, newSampleSceneType.value, newSampleEra.value)
+  emit('upload', content)
   newSampleContent.value = ''
 }
 
@@ -140,7 +138,7 @@ function saveEdit(sample: AuthorSample) {
           @click="emit('importChapters')"
         >或从已发布章节自动采样</button>
       </div>
-      <p class="hero-note">存好就能在「试写对比」里亲眼看 AI 学得像不像；AI 不会改你贴的字。</p>
+      <p class="hero-note">长文会自动切片、按场景整理，不用你动手分段。存好就能去「试写对比」看效果。</p>
     </div>
 
     <template v-else>
@@ -156,15 +154,8 @@ function saveEdit(sample: AuthorSample) {
           @keydown.ctrl.enter="submit"
         ></textarea>
         <div class="upload-row">
-          <select v-model="newSampleSceneType" class="scene-select" title="这段字的类型（帮 AI 按场合挑范例）">
-            <option v-for="(label, key) in sceneTypeLabels" :key="key" :value="key">{{ label }}</option>
-          </select>
-          <select v-model="newSampleEra" class="scene-select" title="近期的字会被 AI 挑作范例；早期的只存档备查">
-            <option value="recent">近期</option>
-            <option value="early">早期</option>
-          </select>
           <button
-            class="btn-primary"
+            class="btn-primary btn-primary-instrument"
             :disabled="busy || !newSampleContent.trim()"
             @click="submit"
           >存进字帖</button>
@@ -181,7 +172,7 @@ function saveEdit(sample: AuthorSample) {
             :title="`把本书已有的 ${goldenCount} 条黄金片段收进笔迹库（新书缺范例时自动补位）`"
             @click="emit('importGolden')"
           >导入黄金片段进笔迹库</button>
-          <span v-else class="upload-hint">Ctrl+Enter 快速存入</span>
+          <span v-else class="upload-hint">长文自动切片和分拣 · Ctrl+Enter 快速存入</span>
         </div>
       </div>
 
@@ -255,7 +246,7 @@ function saveEdit(sample: AuthorSample) {
                 <span class="edit-hint">保存后 AI 会重新学一遍这段字 · Ctrl+Enter 保存 · Esc 取消</span>
                 <button class="era-toggle" @click="cancelEdit">取消</button>
                 <button
-                  class="btn-primary btn-sm"
+                  class="btn-primary btn-primary-instrument btn-sm"
                   :disabled="busy || !editingContent.trim()"
                   @click="saveEdit(sample)"
                 >保存</button>
@@ -398,9 +389,9 @@ function saveEdit(sample: AuthorSample) {
   color: var(--text-muted);
 }
 
-/* ---- 常态上传卡（2026-09-17：卡面归一 card-std 档） ---- */
+/* ---- 常态上传卡（2026-09-17：卡面归一 card-std 档；视觉升级放宽内距留呼吸） ---- */
 .upload-card {
-  padding: var(--space-3);
+  padding: var(--space-4);
   background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
@@ -432,37 +423,10 @@ function saveEdit(sample: AuthorSample) {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
-.btn-primary {
-  padding: 0.375rem 0.875rem;
-  font-size: 0.8125rem;
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.btn-ghost {
-  padding: 0.375rem 0.75rem;
+/* 皮肤由 .btn-primary-instrument / .btn-ghost 提供；.btn-sm 仅留小号布局差异 */
+.btn-sm {
+  padding: 0.25rem 0.75rem;
   font-size: 0.75rem;
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-ghost:hover:not(:disabled) {
-  color: var(--accent-500);
-  border-color: var(--accent-400);
-}
-.btn-ghost:disabled {
-  opacity: 0.5;
 }
 .upload-hint {
   font-size: var(--text-xs);
@@ -472,8 +436,8 @@ function saveEdit(sample: AuthorSample) {
   /* §4.1 拆二级滚动：不设 max-height/overflow，长列表靠展开收起与页滚动 */
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: 0.625rem;
+  margin-top: var(--space-4);
 }
 /* ---- 我的笔迹库分区（两分区批）：跨书补位池的作者可见面 ---- */
 .bucket-library {
@@ -508,10 +472,6 @@ function saveEdit(sample: AuthorSample) {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.library-empty {
-  border: 1px dashed var(--line-faint);
-  border-radius: var(--radius-sm);
-}
 .list-expand-btn {
   min-height: 28px;
   padding: 0.375rem 0.75rem;
@@ -527,27 +487,38 @@ function saveEdit(sample: AuthorSample) {
   border-color: var(--accent-500);
 }
 .empty-note {
-  padding: 1rem;
-  font-size: 0.75rem;
+  /* 空态（视觉升级）：纸面虚线留白框——「字帖页还空着」的物化表达，居中静候 */
+  padding: var(--space-6) var(--space-4);
+  font-size: var(--text-sm);
+  line-height: var(--lh-normal);
   text-align: center;
   color: var(--text-muted);
+  background: color-mix(in srgb, var(--surface-card) 55%, transparent);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
 }
 .sample-card {
-  padding: 0.625rem var(--space-3);
+  /* 样本卡（视觉升级）：纸白面 + 细边 + 悬停极低落影，字帖卡更从容 */
+  padding: 0.75rem 0.875rem;
   background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
-  /* 04 §A2-2 可点卡统一微抬（.card-hover 规格） */
-  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+  /* 04 §A2-2 可点卡统一微抬（.card-hover 规格）+ 边色过渡 */
+  transition: transform var(--dur-2) var(--ease-out),
+              box-shadow var(--dur-2) var(--ease-out),
+              border-color var(--dur-2) var(--ease-out);
 }
 .sample-card:hover {
-  box-shadow: var(--elev-2-shadow);
+  border-color: color-mix(in srgb, var(--accent-500) 28%, var(--line-faint));
+  box-shadow: var(--shadow-md);
 }
 .sample-meta {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  margin-bottom: 0.375rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--line-faint);
 }
 .badge {
   padding: 0.0625rem 0.4375rem;
@@ -648,10 +619,6 @@ function saveEdit(sample: AuthorSample) {
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
-.btn-sm {
-  padding: 0.25rem 0.75rem;
-  font-size: 0.75rem;
-}
 .sample-content {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -661,7 +628,7 @@ function saveEdit(sample: AuthorSample) {
   /* 身份层①：样本正文衬线化（宋体系=字帖墨迹感），字号/行数钳制不动 */
   font-family: var(--editor-font-family);
   font-size: 0.75rem;
-  line-height: 1.7;
+  line-height: 1.8;
   color: var(--text-secondary);
 }
 .sample-foot {
@@ -669,7 +636,7 @@ function saveEdit(sample: AuthorSample) {
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
-  margin-top: 0.25rem;
+  margin-top: 0.5rem;
 }
 .muted-foot {
   flex: 1;

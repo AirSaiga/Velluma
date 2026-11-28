@@ -67,7 +67,7 @@ function isResolved(word: string): boolean {
               </option>
             </select>
             <button
-              class="btn-primary"
+              class="btn-primary btn-primary-instrument"
               :disabled="scanning || !selectedChapterId"
               @click="emit('scan', selectedChapterId)"
             >{{ scanning ? '扫描中…' : '扫描本章' }}</button>
@@ -139,19 +139,6 @@ function isResolved(word: string): boolean {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
-.btn-primary {
-  min-height: 28px;
-  padding: 0.375rem 0.875rem;
-  font-size: var(--text-base);
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-}
 .empty-note {
   padding: 1.5rem 0;
   font-size: 0.8125rem;
@@ -159,24 +146,39 @@ function isResolved(word: string): boolean {
   color: var(--ok);
 }
 .hit-card {
-  padding: 0.625rem var(--space-3);
+  /* 视觉升级：命中卡与工坊样本卡同节奏——放宽内距 + hover 微浮 */
+  padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-2);
   background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
+  transition: border-color var(--dur-2) var(--ease-out),
+              box-shadow var(--dur-2) var(--ease-out);
+}
+.hit-card:hover {
+  border-color: color-mix(in srgb, var(--danger) 25%, var(--line-faint));
+  box-shadow: var(--elev-2-shadow);
 }
 .hit-card.resolved {
   opacity: 0.55;
+}
+.hit-card.resolved:hover {
+  border-color: var(--line-faint);
+  box-shadow: none;
 }
 .hit-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+  padding-bottom: var(--space-1);
+  margin-bottom: var(--space-1);
+  border-bottom: 1px solid var(--line-faint);
 }
 .hit-word {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-family: var(--font-heading);
+  font-size: 0.875rem;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .hit-count {
@@ -205,8 +207,11 @@ function isResolved(word: string): boolean {
   color: var(--text-muted);
 }
 .hit-context {
+  /* 命中上下文=作者正文摘录，衬线化与字帖摘录同 dialect */
   margin: 0.375rem 0;
+  font-family: var(--editor-font-family);
   font-size: var(--text-xs);
+  line-height: 1.7;
   color: var(--text-muted);
 }
 .hit-actions {
@@ -243,14 +248,5 @@ function isResolved(word: string): boolean {
   font-size: var(--text-xs);
   color: var(--ok);
 }
-.btn-ghost {
-  min-height: 28px;
-  padding: 0.375rem 0.75rem;
-  font-size: var(--text-base);
-  color: var(--text-secondary);
-  background: var(--surface-overlay);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
+/* 皮肤由 .btn-primary-instrument / .btn-ghost 提供 */
 </style>

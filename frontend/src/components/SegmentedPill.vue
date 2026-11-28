@@ -10,7 +10,6 @@
  * 后用 nextTick 重测；窗口 resize 同步跟。
  */
 import { onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
-
 const props = defineProps<{
   options: ReadonlyArray<{ label: string; value: string }>
   modelValue: string
@@ -22,7 +21,7 @@ const emit = defineEmits<{
 
 const trackRef = ref<HTMLElement | null>(null)
 const thumbStyle = ref<{ transform: string; width: string }>({
-  transform: 'translateX(3px)',
+  transform: 'translateX(2px)',
   width: '0px',
 })
 
@@ -59,13 +58,27 @@ function onKeydown(e: KeyboardEvent, idx: number) {
   ;(btns?.[next] as HTMLElement | undefined)?.focus()
 }
 
+/** M1：ResizeObserver 观察轨道实测尺寸变化（容器伸缩/字体加载/文案变化触发
+ *  布局变化都会冒泡到轨道），替代裸 window resize；不支持 RO 的环境回退 window 监听。 */
+let ro: ResizeObserver | null = null
+
 onMounted(() => {
   measure()
-  window.addEventListener('resize', onResize)
+  if (typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => measure())
+    if (trackRef.value) ro.observe(trackRef.value)
+  } else {
+    window.addEventListener('resize', onResize)
+  }
 })
 watch(() => [props.modelValue, props.options], () => nextTick(measure), { deep: true })
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
+  if (ro) {
+    ro.disconnect()
+    ro = null
+  } else {
+    window.removeEventListener('resize', onResize)
+  }
 })
 </script>
 
@@ -94,15 +107,18 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 3px;
   background: var(--surface-sunken);
-  border-radius: 999px; /* 06-modern §6.5：轨道 pill 钉死（radius-lg 升 16 后非全圆） */
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-md);
+  box-shadow: var(--well-inset);
 }
 .seg-pill__thumb {
   position: absolute;
   top: 3px;
   bottom: 3px;
   left: 0;
-  border-radius: 999px; /* 同上：thumb 钉全圆 */
-  background: var(--surface-float);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-500) 9%, var(--surface-float)) 0%, color-mix(in srgb, var(--accent-500) 15%, var(--surface-float)) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent-500) 22%, transparent);
   /* transform/width 双过渡，滑动 thumb（§8.7 规格） */
   transition: transform var(--dur-2) var(--ease-out), width var(--dur-2) var(--ease-out);
   pointer-events: none;
@@ -111,9 +127,9 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 1;
   flex: 1;
-  min-height: calc(var(--control-h-md) - 6px); /* N1 §3.4：轨道高归 --control-h-md（padding 3px） */
-  padding: 0 10px;
-  font-size: var(--text-xs);
+  min-height: calc(var(--control-h-md) - 6px); /* 轨道 32px：padding 2 + 两侧 border 各 1 */
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
   font-family: inherit;
   border: none;
   background: transparent;
@@ -126,7 +142,14 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
 }
 .seg-pill__btn.is-on {
-  color: var(--text-primary);
+  color: var(--accent-600);
   font-weight: 600;
+}
+.seg-pill__btn:active {
+  color: var(--accent-600);
+}
+.seg-pill__btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
 }
 </style>

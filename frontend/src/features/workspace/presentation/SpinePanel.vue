@@ -210,7 +210,7 @@ function clearBranch() {
     <!-- AI 建议（D-4：未收下的不落库） -->
     <div class="spine-suggest">
       <button class="spine-suggest__btn" :disabled="suggesting || disabled" @click="emit('suggest')">
-        {{ suggesting ? '思考中…' : '谋篇建议' }}
+        {{ suggesting ? '思考中…' : '打算建议' }}
       </button>
       <template v-if="suggestions">
         <div class="spine-suggest__card">

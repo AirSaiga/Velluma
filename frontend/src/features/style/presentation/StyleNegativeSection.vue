@@ -58,7 +58,7 @@ function hitCount(word: string): number {
 </script>
 
 <template>
-  <section id="style-sec-negative" class="style-section">
+  <section id="style-sec-negative" class="style-section settings-card">
     <header class="sec-head">
       <h2 class="sec-title">禁词全量与陈词库</h2>
       <p class="sec-sub">
@@ -66,6 +66,7 @@ function hitCount(word: string): number {
       </p>
     </header>
 
+    <div class="neg-custom-group">
     <div class="neg-toolbar">
       <span class="neg-count">{{ negativeList.filter(n => n.word.trim()).length }} 条生效</span>
       <span class="neg-actions">
@@ -114,7 +115,9 @@ function hitCount(word: string): number {
       </button>
     </div>
 
-    <!-- 系统陈词库：全局层折叠可见 + 本书豁免 -->
+    </div>
+
+    <!-- 系统陈词库：全局层折叠可见 + 本书豁免；与上方本书编辑组分开 -->
     <div class="system-block">
       <button class="system-toggle" @click="showSystem = !showSystem">
         <Icon :name="showSystem ? 'chevron-down' : 'chevron-right'" :size="12" />
@@ -149,7 +152,7 @@ function hitCount(word: string): number {
 
 <style scoped>
 .style-section {
-  padding: 1.25rem 0 1.5rem;
+  padding: var(--space-4);
   scroll-margin-top: 4.5rem;
 }
 /* .sec-head/.sec-title 吃 style.css 全局工具类（00 期 §3.1）；
@@ -159,6 +162,11 @@ function hitCount(word: string): number {
   font-size: var(--text-sm);
   line-height: var(--lh-normal);
   color: var(--text-secondary);
+}
+.neg-custom-group {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-well);
 }
 .neg-toolbar {
   display: flex;
@@ -309,7 +317,9 @@ function hitCount(word: string): number {
 
 /* ---- 系统陈词库 ---- */
 .system-block {
-  margin-top: 0.875rem;
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-faint);
 }
 .system-toggle {
   display: inline-flex;

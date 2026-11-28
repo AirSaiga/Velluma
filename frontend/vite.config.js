@@ -43,7 +43,10 @@ const BACKEND_PORT = resolveBackendPort()
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
 const FRONTEND_PORT = resolveFrontendPort()
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // 生产 Electron 走 file://，绝对 /assets 会落到系统盘根目录而白屏；
+  // dev 保持根路径，构建产物统一使用相对 assets。
+  base: command === 'build' ? './' : '/',
   plugins: [
     vue({
       script: {
@@ -63,6 +66,11 @@ export default defineConfig({
     // scripts/macos/dev/ 等，全端契约见 scripts/check_launcher_contract.py）预先扫描为空闲，
     // 若仍冲突则直接报错（不自动换端口，避免与 Electron 加载的 URL 不一致）
     strictPort: true,
+    // Windows 原子写入会产生 .<name>.<id>.tmpdir/<name>.tmp；Chokidar 若抢先
+    // 监听随即被替换的临时文件会 EBUSY 退出。忽略临时产物，不影响真实源文件 HMR。
+    watch: {
+      ignored: ['**/*.tmp', '**/*.tmpdir/**'],
+    },
     proxy: {
       '/api': {
         target: BACKEND_URL,
@@ -114,4 +122,4 @@ export default defineConfig({
   optimizeDeps: {
     include: ['vue', '@tiptap/starter-kit']
   }
-})
+}))

@@ -10,7 +10,21 @@ export function useFocusTrap(containerRef: Ref<HTMLElement | null>, activeRef: R
       containerRef.value.querySelectorAll(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
       )
-    ).filter((el) => !el.hasAttribute('disabled')) as HTMLElement[]
+    ).filter((el) => {
+      if (el.hasAttribute('disabled')) return false
+      // v-show／响应式隐藏的分区不能进入焦点环；仅保留实际可见元素。
+      const htmlEl = el as HTMLElement
+      const style = getComputedStyle(htmlEl)
+      return style.visibility !== 'hidden' && (htmlEl.offsetWidth > 0 || htmlEl.offsetHeight > 0 || htmlEl.getClientRects().length > 0)
+    }) as HTMLElement[]
+  }
+
+  function restoreFocus() {
+    if (!previouslyFocused || !('focus' in previouslyFocused)) return
+    const el = previouslyFocused as HTMLElement
+    // 路由切换或宿主已卸载时不把焦点拉回已脱离文档的节点。
+    if (el.isConnected) el.focus()
+    previouslyFocused = null
   }
 
   function handleKeydown(e: KeyboardEvent) {
@@ -70,11 +84,9 @@ export function useFocusTrap(containerRef: Ref<HTMLElement | null>, activeRef: R
     } else {
       cleanup()
       cleanup = () => {}
-      if (previouslyFocused && 'focus' in previouslyFocused) {
-        ;(previouslyFocused as HTMLElement).focus()
-      }
+      restoreFocus()
     }
-  })
+  }, { immediate: true })
 
   // v-if 卸载兜底（2026-09-07 审计修复）：宿主随父级 v-if 整体卸载时 active 不会翻
   // false（watch 随作用域销毁、回调不触发），document 监听器将泄漏——泄漏的 Esc 分支
@@ -82,5 +94,7 @@ export function useFocusTrap(containerRef: Ref<HTMLElement | null>, activeRef: R
   onScopeDispose(() => {
     cleanup()
     cleanup = () => {}
+    // v-if 卸载不会经过 active=false 的 watch 分支，必须在此归还触发点焦点。
+    restoreFocus()
   })
 }

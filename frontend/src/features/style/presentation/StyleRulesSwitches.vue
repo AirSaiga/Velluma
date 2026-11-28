@@ -71,24 +71,31 @@ const modesLabel = computed(() => {
   margin-top: 0;
 }
 .rules-card {
-  padding: var(--space-3);
+  /* 视觉升级：纸面细边卡放宽内距；定制态警示边保留 */
+  padding: var(--space-4);
   background: var(--surface-card);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 .rules-card.customized {
-  border-color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line-faint));
 }
 .rules-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+  padding-bottom: var(--space-2);
   margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line-faint);
 }
 .rules-title {
+  /* 规矩标题衬线化——契约正文是「话语」，用编辑室的章法字 */
+  font-family: var(--font-heading);
   font-size: var(--text-base);
   font-weight: 600;
+  letter-spacing: 0.05em;
   color: var(--text-primary);
 }
 .rules-badge {
@@ -127,6 +134,9 @@ const modesLabel = computed(() => {
   color: var(--text-primary);
   border-radius: var(--radius-sm);
   cursor: pointer;
+}
+.rule-row + .rule-row {
+  border-top: 1px solid var(--line-faint);
 }
 .rule-row:hover {
   background: var(--state-hover);

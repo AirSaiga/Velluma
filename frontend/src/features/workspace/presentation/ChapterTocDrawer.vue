@@ -83,7 +83,7 @@ onBeforeUnmount(() => {
         <button class="icon-btn-instrument" title="返回书架" @click="emit('back')">
           <Icon name="arrow-left" :size="15" />
         </button>
-        <span class="toc-drawer__title" :title="bookTitle">{{ bookTitle || '未选择书籍' }}</span>
+        <span class="toc-drawer__title" :title="bookTitle"><span class="toc-drawer__title-text">{{ bookTitle || '未选择书籍' }}</span></span>
         <button
           class="icon-btn-instrument"
           :class="{ 'is-active': selectMode }"
@@ -158,23 +158,44 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* ==== Studio 目录抽屉：近实色阅读面 + 轻仪器头 + 柔和侧缘环境影 ==== */
+.toc-drawer {
+  background: var(--surface-panel);
+  border-right: 1px solid var(--line-faint);
+  box-shadow: 16px 0 40px rgba(15, 23, 42, 0.09);
+}
+
+/* 头部：书名 + 绿刻度眉标，与目录页页头同族 */
 .toc-drawer__head {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.5rem 0.625rem;
+  padding: 0.75rem 0.75rem 0.75rem 0.875rem;
   border-bottom: 1px solid var(--line-faint);
+  background: linear-gradient(180deg, var(--chrome-start) 0%, var(--surface-panel) 100%);
+  box-shadow: var(--chrome-highlight);
   flex-shrink: 0;
 }
 
 .toc-drawer__title {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
+  overflow: hidden;
+}
+.toc-drawer__title::before {
+  content: none;
+}
+.toc-drawer__title-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .toc-drawer__loading {
@@ -184,20 +205,20 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* N3：头部 icon 钮收编 .icon-btn-instrument（style.css 组件层）；
-   仅保留多选激活态覆盖（激活=accent 文字+tint 底，优先级高于工具类默认 muted） */
+/* 头部 icon 钮皮肤由 .icon-btn-instrument 提供；此处只覆写多选激活态与圆角档 */
 .icon-btn-instrument.is-active {
   color: var(--accent-500);
   background: color-mix(in srgb, var(--accent-500) 10%, transparent);
+  border-radius: var(--radius-sm);
 }
 
-/* 多选：全选栏 */
+/* 多选：全选栏（细线行 + 绿勾选） */
 .select-all-bar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4375rem 0.625rem;
-  border-bottom: 1px solid var(--line);
+  padding: 0.4375rem 0.75rem;
+  border-bottom: 1px solid var(--line-faint);
   font-size: 0.75rem;
   color: var(--text-secondary);
   cursor: pointer;
@@ -206,6 +227,9 @@ onBeforeUnmount(() => {
 }
 .select-all-bar:hover {
   background: var(--state-hover);
+}
+.select-all-bar:active {
+  background: var(--state-active);
 }
 .select-all-label {
   user-select: none;
@@ -218,24 +242,25 @@ onBeforeUnmount(() => {
   height: 1rem;
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-xs);
-  background: var(--bg-canvas);
-  color: var(--bg-canvas);
+  background: var(--surface-card);
+  color: var(--surface-card);
   flex-shrink: 0;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M3B：all→白名单（勾选只动边/底） */
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .select-checkbox.checked {
   border-color: var(--accent-500);
   background: var(--accent-500);
 }
 
-/* 多选：批量操作栏 */
+/* 多选：批量操作栏（冷白凹面 + 危险动作细线描边） */
 .batch-actions {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem;
   border-top: 1px solid var(--line-faint);
-  background: var(--bg-tertiary);
+  background: color-mix(in srgb, var(--surface-well) 40%, transparent);
   flex-shrink: 0;
 }
 .batch-count {
@@ -247,8 +272,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 0.375rem;
 }
-/* N3 §3.1 danger：实底散写收编为「透明底+danger 文字/描边，hover 叠 8% 底」
-   （仪器语言：实底保留给主信号钮；删除是危险信号但非本栏主行动） */
+/* 危险信号=透明底+danger 描边（实底只留给主行动「新建章节」） */
 .batch-delete-btn {
   display: inline-flex;
   align-items: center;
@@ -259,8 +283,8 @@ onBeforeUnmount(() => {
   padding: 0 var(--control-px);
   background: transparent;
   color: var(--danger);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line-faint));
+  border-radius: var(--radius-xs);
   font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
@@ -278,17 +302,23 @@ onBeforeUnmount(() => {
   opacity: 0.4;
   cursor: not-allowed;
 }
+/* 键盘焦点可见（统一 focus-ring） */
+.batch-delete-btn:focus-visible,
+.btn-ghost--sm:focus-visible,
+.icon-btn-instrument:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
 
-/* 底部三钮 */
+/* 底部三钮：等分布局；皮肤由全局工具类提供，此处统一小圆角档 */
 .toc-drawer__actions {
   display: flex;
   gap: 0.25rem;
   margin: 0.375rem;
   flex-shrink: 0;
 }
-/* 底部三钮（N3：皮肤由 .btn-primary-instrument / .btn-ghost--sm 提供；
-   本类只做布局——三钮等分抽屉宽） */
 .toc-action-grow {
   flex: 1;
+  border-radius: var(--radius-xs);
 }
 </style>

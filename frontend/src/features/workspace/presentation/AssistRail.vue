@@ -37,7 +37,7 @@ const SECTION_TABS = [
     <button
       class="assist-rail__btn"
       :class="{ 'assist-rail__btn--active': assistEnabled }"
-      :title="assistEnabled ? 'AI 辅助开着——Space 会叫 AI 接着写，停顿会浮出卡舱；点击关闭' : 'AI 辅助已关——Space 是普通空格；点击开启'"
+      :title="assistEnabled ? 'AI 辅助开着——Space 续写、Tab 唤起卡舱；点击关闭' : 'AI 辅助已关——Space 是普通空格；点击开启'"
       @click="emit('toggleAssist')"
     >
       <Icon name="sparkles" :size="16" />
@@ -78,3 +78,56 @@ const SECTION_TABS = [
     </button>
   </nav>
 </template>
+
+<style scoped>
+/* ==== Studio 右缘助手栏：局部通透浮签，选中态用柔和色面而非硬刻度 ==== */
+.assist-rail {
+  background: var(--surface-veil);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  border-color: var(--line-faint);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  box-shadow: var(--elev-2-shadow);
+}
+
+.assist-rail__btn {
+  border-radius: var(--radius-sm);
+}
+
+/* 选中态：蓝色柔光胶囊面，保留图标与点位的全部语义 */
+.assist-rail__btn--active {
+  color: var(--accent-500);
+}
+.assist-rail__btn--active::before {
+  content: none;
+}
+.assist-rail__btn--active:not(:hover) {
+  background: color-mix(in srgb, var(--accent-500) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-500) 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 45%, transparent);
+}
+.assist-rail__btn--active:hover {
+  background: color-mix(in srgb, var(--accent-500) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-500) 35%, var(--line-faint));
+}
+
+.assist-rail__divider {
+  width: 20px;
+  background: var(--line-faint);
+}
+
+/* 状态点语义不动（mint=AI 在场品牌 / 朱点=完稿报告未读），仅收小一圈更安静 */
+.assist-rail__dot,
+.assist-rail__badge {
+  width: 5px;
+  height: 5px;
+}
+.assist-rail__dot {
+  right: 7px;
+  bottom: 7px;
+}
+.assist-rail__badge {
+  top: 7px;
+  right: 7px;
+}
+</style>

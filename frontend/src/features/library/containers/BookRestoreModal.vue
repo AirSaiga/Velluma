@@ -219,7 +219,8 @@ function handleDone() {
   cursor: pointer;
   text-align: center;
   color: var(--text-muted);
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（hover/drag 变边框底色，reading 变透明度） */
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
   background: var(--bg-primary);
 }
 
@@ -323,27 +324,7 @@ function handleDone() {
   margin-top: 1rem;
 }
 
-.btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.4375rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.btn-ghost:hover {
-  background: var(--state-hover);
-}
-
-.btn-primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
+/* 皮肤由 .btn-primary-instrument / .btn-ghost 提供 */
 
 /* 导入中 / 完成 */
 .progress-wrap,

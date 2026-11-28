@@ -10,7 +10,7 @@ export const bookApi = {
   updateWorldview: (id: string, data: any) =>
     requestJson(`/books/${id}/worldview`, { method: 'PATCH', body: JSON.stringify(data) }),
   getGoldenSnippets: (id: string) => requestJson(`/books/${id}/golden-snippets`),
-  /** 书级备份下载（34 表 + 底图 + 台账，单 JSON 文件）；返回 Blob 供 a[download] 落盘 */
+  /** 书级备份下载（35 表 + 底图 + 台账，单 JSON 文件）；返回 Blob 供 a[download] 落盘 */
   backup: async (id: string): Promise<Blob> => {
     const res = await requestRaw(`/books/${id}/backup`)
     if (!res.ok) {
@@ -344,6 +344,9 @@ export const systemApi = {
       creative_model?: string
       reasoning_success?: boolean
       creative_success?: boolean
+      /** 该槽位失败原文（成功时缺省）；前端按槽位归类成作者语言 */
+      reasoning_error?: string
+      creative_error?: string
       embedding_configured?: boolean
       embedding_model?: string
       embedding_success?: boolean
@@ -488,6 +491,17 @@ export const styleApi = {
     return requestJson(`/books/${bookId}/samples`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    })
+  },
+
+  /** 智能入册：整段作品自动切片并逐段识别场景；默认近期、仅本书。 */
+  intakeSamples: async (
+    bookId: string,
+    payload: { content: string; era?: 'recent' | 'early'; scope?: 'book' | 'global'; favorite?: boolean },
+  ): Promise<AuthorSample[]> => {
+    return requestJson(`/books/${bookId}/samples/intake`, {
+      method: 'POST',
+      body: JSON.stringify({ era: 'recent', scope: 'book', ...payload }),
     })
   },
 

@@ -26,6 +26,13 @@ try {
 async function getBackendPort(): Promise<number> {
   if (cachedPort) return cachedPort
 
+  // file:// 下相对 /api/port 会变成 file:///api/port，必非后端；主进程正常
+  // 恒带 backendPort query，缺失时直接走既有 8002 兜底，避免无意义本地文件请求。
+  if (window.location.protocol === 'file:') {
+    cachedPort = 8002
+    return cachedPort
+  }
+
   try {
     const portRes = await fetch('/api/port')
     if (portRes.ok) {
@@ -49,8 +56,10 @@ async function resolveApiBase(): Promise<string> {
     window.location.port !== '' &&
     devPort >= DEV_SERVER_PORT_MIN &&
     devPort <= DEV_SERVER_PORT_MAX
+  const isElectronFile = window.location.protocol === 'file:'
 
-  if (isDevServer) {
+  if (isDevServer || isElectronFile) {
+    // Electron file:// 无 dev 代理；main.cjs loadFile query 提供协商后的后端端口。
     const port = await getBackendPort()
     return `http://127.0.0.1:${port}/api`
   }

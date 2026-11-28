@@ -23,6 +23,7 @@ const emit = defineEmits<{
 <template>
   <ModalShell
     v-if="show"
+    class="pm-root"
     title="发布成功"
     width="32rem"
     @close="emit('close')"
@@ -82,19 +83,28 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+/* ==== Studio 森林工作壳：发布结果弹窗（teleport 到 body，自带令牌块）====
+ * 冷白卡面 + 细线小圆角 + 少阴影；小节头=森林绿眉标，条目=凹面井行；
+ * 「新角色」chip=绿 tint 实信息，「已有角色」=中性细线 chip。 */
 .pm-section { margin-bottom: var(--space-5); }
 .pm-subhead {
   font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-secondary);
+  font-weight: 600;
+  color: var(--accent-500);
+  letter-spacing: 0.14em;
   margin-bottom: var(--space-2);
 }
 .pm-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .pm-card {
-  padding: var(--space-2);
-  background: var(--surface-overlay);
-  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--surface-well) 55%, transparent);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
+  transition: border-color var(--dur-2) var(--ease-out);
+}
+.pm-card:hover {
+  border-color: color-mix(in srgb, var(--accent-500) 30%, var(--line-faint));
 }
 .pm-card-head {
   display: flex;
@@ -103,7 +113,7 @@ const emit = defineEmits<{
   gap: var(--space-2);
   margin-bottom: 2px;
 }
-.pm-card-name { font-weight: 500; color: var(--text-primary); }
+.pm-card-name { font-weight: 600; color: var(--text-primary); }
 .pm-card-meta { color: var(--text-muted); margin-top: 2px; }
 .pm-new-state { color: var(--ok); }
 .pm-empty {
@@ -115,25 +125,39 @@ const emit = defineEmits<{
 .pm-chip {
   padding: 1px 8px;
   font-size: var(--text-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
   white-space: nowrap;
 }
-.pm-chip--new { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
-.pm-chip--known { background: var(--info-bg); color: var(--info); }
+.pm-chip--new {
+  color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-500) 26%, transparent);
+}
+.pm-chip--known {
+  color: var(--text-secondary);
+  border: 1px solid var(--line-faint);
+  background: transparent;
+}
 .pm-foot-hint {
   margin-top: var(--space-3);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
 .pm-done {
-  padding: 6px 16px;
-  font-size: var(--text-xs);
+  min-height: 2.125rem;
+  padding: 0 1.25rem;
+  font-size: var(--text-sm);
+  font-weight: 500;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-xs);
   background: var(--accent-500);
-  color: var(--bg-canvas);
+  color: var(--accent-contrast, #fff);
   cursor: pointer;
   transition: background var(--dur-2) var(--ease-out);
 }
 .pm-done:hover { background: var(--accent-600); }
+.pm-done:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 </style>

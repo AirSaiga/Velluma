@@ -19,12 +19,16 @@ export interface ChapterDraft {
   savedAt: number
 }
 
-export function saveChapterDraft(chapterId: string, content: string): void {
+// M6A 保存回执：返回真实写入结果（setItem 成功 true，localStorage 满/隐私模式
+// 等异常 false）。调用方据此区分「已存本地草稿」与「仅本页内存」，不再无条件承诺。
+export function saveChapterDraft(chapterId: string, content: string): boolean {
   try {
     const draft: ChapterDraft = { v: DRAFT_VERSION, content, savedAt: Date.now() }
     localStorage.setItem(DRAFT_PREFIX + chapterId, JSON.stringify(draft))
+    return true
   } catch {
-    // localStorage 满/隐私模式等：静默放弃兜底，不影响编辑
+    // localStorage 满/隐私模式等：静默放弃兜底，不影响编辑（但如实上报失败）
+    return false
   }
 }
 

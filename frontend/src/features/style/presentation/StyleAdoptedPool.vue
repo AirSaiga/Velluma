@@ -57,9 +57,10 @@ const expanded = ref(false)
 
 <style scoped>
 .adopted-pool {
-  border: 1px dashed var(--border-color);
+  /* 视觉升级：与样本空态同 dialect 的虚线留白舱 */
+  border: 1px dashed var(--line);
   border-radius: var(--radius-md);
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
 }
 .adopted-pool__head {
   display: flex;
@@ -73,13 +74,13 @@ const expanded = ref(false)
   color: var(--text-secondary);
   padding: 2px 0;
 }
-.adopted-pool__title { font-size: var(--text-xs); font-weight: 600; }
+.adopted-pool__title { font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.04em; }
 .adopted-pool__icon { color: var(--text-muted); flex-shrink: 0; }
 .adopted-pool__count { flex: 1; text-align: left; font-size: var(--text-sm); color: var(--text-secondary); }
 .adopted-pool__toggle { min-height: 24px; padding: 0.125rem 0.5rem; font-size: var(--text-xs); color: var(--text-secondary); background: transparent; border: 1px solid var(--line-faint); border-radius: var(--radius-sm); cursor: pointer; }
 .adopted-pool__note { font-size: var(--text-sm); color: var(--text-secondary); margin: 4px 0 8px; line-height: var(--lh-normal); }
 .adopted-pool__list { display: flex; flex-direction: column; gap: 8px; }
-.adopted-pool__item { border: 1px solid var(--line-faint); border-radius: var(--radius-md); padding: 6px 8px; }
+.adopted-pool__item { padding: var(--space-2) var(--space-3); background: var(--surface-card); border: 1px solid var(--line-faint); border-radius: var(--radius-md); }
 .adopted-pool__text {
   font-family: var(--editor-font-family);  /* 身份层①：摘录衬线化（字帖墨迹感） */
   font-size: var(--text-xs);

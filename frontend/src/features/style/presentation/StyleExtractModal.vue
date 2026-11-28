@@ -55,7 +55,7 @@ function run() {
     </div>
     <template #footer>
       <button class="btn-ghost" @click="emit('close')">取消</button>
-      <button class="btn-primary" :disabled="isExtracting" @click="run">
+      <button class="btn-primary btn-primary-instrument" :disabled="isExtracting" @click="run">
         {{ isExtracting ? '提炼中（5-15s）…' : '开始提炼' }}
       </button>
     </template>
@@ -79,10 +79,13 @@ function run() {
   color: var(--text-secondary);
 }
 .field-textarea {
+  /* 视觉升级：样本即「字」——衬线 + 纸面感内距，与字帖正文同 dialect */
   width: 100%;
-  padding: 0.375rem 0.5rem;
+  padding: 0.625rem 0.75rem;
+  font-family: var(--editor-font-family);
   font-size: var(--text-base);
-  line-height: var(--lh-normal);
+  line-height: 1.8;
+  color: var(--text-primary);
   background: var(--surface-overlay);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -90,31 +93,7 @@ function run() {
 }
 .field-textarea:focus {
   border-color: var(--accent-400);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-500) 8%, transparent);
 }
-.btn-ghost {
-  min-height: 28px;
-  padding: 0.375rem 0.75rem;
-  font-size: var(--text-base);
-  color: var(--text-secondary);
-  background: var(--surface-overlay);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary {
-  min-height: 28px;
-  padding: 0.375rem 0.875rem;
-  font-size: var(--text-base);
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-}
+/* 皮肤由 .btn-primary-instrument / .btn-ghost 提供 */
 </style>

@@ -2,38 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 主题 CSS 变量 - 浅色主题 */
+/* 主题 CSS 变量 - Studio 靛蓝工作台
+   深靛蓝导航＋雾蓝灰内容舞台＋蓝色主操作。纸面仍保留独立暖白，
+   让正文编辑有纸张感，而管理界面保持清爽、现代的工具体系。 */
 :root {
-  /* 背景色 - 暖纸张系 */
-  --bg-primary: #f7f4ed;
-  --bg-secondary: #faf8f4;
-  --bg-tertiary: #f0ece3;
-  --bg-canvas: #fefdfb;
-  /* 纸面底色（08 期 §4.1：纸为唯一承载面；双主题 token 根治深色白纸白字 P0） */
-  --paper-bg: #fefdfb;
-  --bg-panel: #f0ece3; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */
+  /* 背景色 - 雾蓝灰工作面 */
+  --bg-primary: #eef2f7;
+  --bg-secondary: #f6f8fb;
+  --bg-tertiary: #dfe6ef;
+  --bg-canvas: #fcfdff;
+  /* 正文纸面与管理表面分离：纸保留一点暖度，工作台不偏黄。 */
+  --paper-bg: #fffef8;
+  --bg-panel: #e3eaf2; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */
 
-  /* 文本色 - 深墨色系（muted 按 00 期 §2.4 调深：2.4:1 → 4.7:1 达 WCAG AA；
-     旧值降级为纯装饰档 --text-faint，见 :root 尾部） */
-  --text-primary: #2c2c2c;
-  --text-secondary: #6b6560;
-  --text-muted: #756c5e;
+  /* 文本色 - 石板墨 */
+  --text-primary: #20262f;
+  --text-secondary: #4b5563;
+  --text-muted: #64748b;
 
-  /* 边框 - 暖灰 */
-  --border-color: #e0dbd3;
-  --hover-bg: #eee9df;
+  /* 边框与滚动条 */
+  --border-color: #d3dce7;
+  --hover-bg: #e5edf5;
+  --scrollbar-thumb: #bdc9d6;
+  --scrollbar-thumb-hover: #93a5b8;
 
-  /* 滚动条 - 暖色系 */
-  --scrollbar-thumb: #c8c0b4;
-  --scrollbar-thumb-hover: #a89e90;
-
-  /* 强调色 - 暖靛紫 */
-  --accent-400: #9685c2;
-  --accent-500: #7c6aad;
-  --accent-600: #6d5dab;
+  /* 强调色 - 靛蓝 */
+  --accent-400: #60a5fa;
+  --accent-500: #2563eb;
+  --accent-600: #1d4ed8;
 
   /* 字体 */
-  --font-body: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-heading: 'Noto Serif SC', 'Source Han Serif SC', 'STSong', 'SimSun', 'PingFang SC', serif;
 
   /* 编辑器正文列宽（18px 字号下 880px ≈ 49 字/行；调宽度只改这里，顶栏/编辑列共用） */
@@ -70,24 +69,24 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  /* ---- §2.3 圆角尺度（06-modern §3.1 re-tier：6/8/12/16/20 单点改值，394 处消费自动升档；
-       编辑器内行内标记不升档——.ghost-draft/.editor-find-match/.entity-mention 各自就地钉死） ---- */
-  --radius-xs: 0.375rem;   /* 6 */
-  --radius-sm: 0.5rem;     /* 8 */
-  --radius-md: 0.75rem;    /* 12 */
-  --radius-lg: 1rem;       /* 16 */
-  --radius-xl: 1.25rem;    /* 20 模态统一 */
+  /* ---- §2.3 圆角尺度（2026-11-22 材质轮：4/8/12/16/20；
+       小标记保持克制，按钮/卡片/浮层逐档拉开，正文几何不变） ---- */
+  --radius-xs: 0.25rem;    /* 4：微标记/紧凑轨道 */
+  --radius-sm: 0.5rem;     /* 8：按钮/输入/菜单项 */
+  --radius-md: 0.75rem;    /* 12：卡片/菜单壳 */
+  --radius-lg: 1rem;       /* 16：抽屉/大型卡片 */
+  --radius-xl: 1.25rem;    /* 20：模态与独立外观面板 */
   --radius-pill: 999px;
 
   /* ---- §2.5 语义状态色八件套（前景/背景成对，浅深双主题） ---- */
-  --ok: #047857;
-  --ok-bg: #d1fae5;
+  --ok: #2563eb;
+  --ok-bg: #dbeafe;
   --warn: #b45309;
   --warn-bg: #fef3c7;
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
-  --info: #1d4ed8;
-  --info-bg: #dbeafe;
+  --info: #0284c7;
+  --info-bg: #e0f2fe;
 
   /* ---- §2.5 补未定义 token（消灭 var() 兜底出题外色） ---- */
   --accent: var(--accent-500);
@@ -95,7 +94,7 @@
   --focus-ring: var(--accent-500);
 
   /* ---- §2.4 纯装饰淡字档（任何承载信息的文字禁用） ---- */
-  --text-faint: #a89e90;
+  --text-faint: #a1a1a6;
 
   /* ---- §3.1 z-index 层表（新浮层只允许取表内值；带内微调允许，跨带=打回） ---- */
   --z-content: 0;       /* 文档流内容（含编辑器） */
@@ -121,14 +120,15 @@
   /* ============================================================
      主题系统（docs/design/theme-system/01-theme-architecture.md）
      —— 签名恒定色（浅档）：跨主题不换的品牌件，四主题块不得覆写。
-     「薄荷=AI 在场 / 朱砂=真相朱批 / 伏笔紫=叙事线索 / 鎏金=此刻编年」
+     「AI 蓝=AI 在场 / 朱砂=真相朱批 / 伏笔紫=叙事线索 / 鎏金=此刻编年」
      —— 可爱的是界面，笔还是那支笔。
+     mint 是存量草稿 data-variant 的兼容标识，实际配色统一为蓝色。
      ============================================================ */
-  --mint: #34d399;             /* AI 在场/幽灵品牌色（呼吸点/脉冲环/assist 点亮） */
-  --mint-ink: #047857;         /* 薄荷文字级 */
-  --mint-bg: #ecfdf5;          /* 薄荷 chip 底 */
-  --mint-line: #6ee7b7;        /* 薄荷描边 */
-  --mint-soft: rgba(16, 185, 129, 0.15); /* 幽灵草稿底色（ghost-draft--mint 平移） */
+  --mint: #3b82f6;             /* AI 在场/幽灵品牌色（呼吸点/脉冲环/assist 点亮） */
+  --mint-ink: #1d4ed8;         /* AI 蓝文字级 */
+  --mint-bg: #eff6ff;          /* AI 蓝 chip 底 */
+  --mint-line: #93c5fd;        /* AI 蓝描边 */
+  --mint-soft: rgba(59, 130, 246, 0.15); /* 幽灵草稿底色（ghost-draft--mint 平移） */
   --cinnabar: #a63e2a;         /* 朱批/真相/印章 · 文字级（岔路朱 #c2725a 并入 bright 档） */
   --cinnabar-bright: #c25a4a;  /* 朱点/时间轴小点/岔路 · 点状高亮级 */
   --foreshadow: #a855f7;       /* 伏笔弧紫（与交互 accent 是两个语义，各司其职） */
@@ -138,51 +138,53 @@
   --gold-star: #c9a227;        /* 核心角色金环星芒 */
   --truth-secret: var(--cinnabar); /* 三态真相 · 秘密 */
   --truth-partial: #7c5faf;    /* 三态真相 · 半露 */
-  --truth-open: #5f7d5a;       /* 三态真相 · 公开 */
-  /* 古地图豁免锚点集（浅深恒定；本期只定义不替换，为未来「地图皮肤」留挂点） */
-  --atlas-paper: #e7d7b6;
-  --atlas-paper-2: #ecdfc3;
-  --atlas-ink: #6e552d;
-  --atlas-river: #3f6f8f;
-  --atlas-float: #ece4d3;
+  --truth-open: #4f7cab;       /* 三态真相 · 公开 */
   /* 字体别名修复：--font-serif/--font-mono 此前全仓未定义恒走 fallback（盘点 §7-2） */
   --font-serif: var(--font-heading);
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
-  --font-atlas: 'Noto Serif SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif; /* 古地图字体恒定衬线（地图是古籍，不随主题换栈） */
-  /* 阴影四件套（浅档；每主题有性格差——极简硬、柔和软、二次元带粉调） */
-  --shadow-sm: 0 1px 2px rgba(18, 38, 63, 0.05);
-  --shadow-md: 0 4px 12px rgba(18, 38, 63, 0.08);
-  --shadow-lg: 0 12px 32px rgba(18, 38, 63, 0.12);
-  --shadow-paper: 0 8px 20px rgba(18, 38, 63, 0.06);
+  /* 阴影四件套（浅档；接触影保留轮廓，环境影负责柔和空间层次） */
+  --shadow-sm: 0 1px 2px rgba(30, 41, 59, 0.055), 0 1px 1px rgba(30, 41, 59, 0.03);
+  --shadow-md: 0 12px 32px rgba(30, 41, 59, 0.085), 0 2px 8px rgba(30, 41, 59, 0.04);
+  --shadow-lg: 0 28px 80px rgba(15, 23, 42, 0.16), 0 8px 24px rgba(30, 41, 59, 0.06);
+  --shadow-paper: 0 20px 50px rgba(30, 41, 59, 0.085), 0 2px 8px rgba(30, 41, 59, 0.035);
 
-  /* ===== 表面阶梯（06-modern §2.1 五档角色制——公式引用既有 --bg-*，
-     10 主题块零必改；var() 别名只在 :root 声明一次，主题块/ .dark 覆写
-     底层 --bg-* 即自动透传，此处不得重复声明） ===== */
-  --surface-desk:  color-mix(in srgb, var(--bg-primary) 75%, var(--bg-tertiary) 25%); /* 桌面：页面根/主滚动底 */
-  --surface-panel: var(--bg-secondary);                                               /* 栏/抽屉/面板底 */
-  --surface-card:  var(--bg-canvas);                                                  /* 卡面 */
-  --surface-well:  color-mix(in srgb, var(--bg-canvas) 88%, var(--bg-tertiary) 12%);  /* 卡内凹槽 */
-  --surface-veil:  color-mix(in srgb, var(--bg-elevated) 86%, transparent);           /* 毛玻璃浮层底（z-pop 专用） */
-  --surface-base: var(--surface-panel);   /* 改向（06 §2.1：panel 角色规范名；原 bg-canvas 直连零消费方） */
-  --surface-sunken: var(--surface-well);  /* 改向（4 消费方自动获得凹槽语义） */
+  /* ===== 表面阶梯（2026-11-22 材质轮）=====
+     桌面用静态环境光渐变，零全屏 blur；正文纸面/高密度文字面保持实色。
+     仅局部浮层使用 veil，透明不改变信息层级。 */
+  --surface-desk:
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--accent-400) 12%, transparent) 0%, transparent 46%),
+    radial-gradient(ellipse at 92% 4%, color-mix(in srgb, #fff 76%, transparent) 0%, transparent 38%),
+    linear-gradient(145deg, var(--bg-primary) 0%, color-mix(in srgb, var(--bg-primary) 75%, var(--bg-tertiary) 25%) 100%);
+  --surface-panel: color-mix(in srgb, var(--bg-secondary) 97%, transparent);            /* 栏/抽屉/面板底 */
+  --surface-card:  var(--bg-canvas);                                                     /* 卡面：实色保阅读 */
+  --surface-well:  color-mix(in srgb, var(--bg-canvas) 88%, var(--bg-tertiary) 12%);     /* 卡内凹槽 */
+  --surface-veil:  color-mix(in srgb, var(--bg-elevated) 84%, transparent);              /* 局部毛玻璃浮层底 */
+  --surface-base: var(--surface-panel);
+  --surface-sunken: var(--surface-well);
   --surface-raised: var(--bg-secondary);
   --surface-overlay: var(--bg-panel);
-  --surface-float: var(--bg-elevated);
-  /* ===== 换代 elevation 合成（06-modern §2.4：接触影+环境影，消费既有主题影 token，块零改动） ===== */
-  --elev-1-shadow: var(--shadow-sm);                       /* 静置卡：仅接触影 */
-  --elev-2-shadow: var(--shadow-sm), var(--shadow-md);     /* 浮起：接触+环境 */
-  --elev-3-shadow: var(--shadow-sm), var(--shadow-lg);     /* 悬浮（模态）：接触+远环境 */
-  --hl-top: inset 0 1px 0 color-mix(in srgb, #fff 5%, transparent); /* 顶缘受光线（浅档近白面不可见=预期；暗档成立） */
-  /* 线阶 */
-  --line-faint: color-mix(in srgb, var(--border-color) 55%, transparent);
+  --surface-float: color-mix(in srgb, var(--bg-elevated) 97%, transparent);
+  /* ===== elevation：接触影 + 环境影；顶缘高光建立材质厚度 ===== */
+  --elev-1-shadow: var(--shadow-sm);
+  --elev-2-shadow: var(--shadow-sm), var(--shadow-md);
+  --elev-3-shadow: var(--shadow-sm), var(--shadow-lg);
+  --hl-top: inset 0 1px 0 color-mix(in srgb, #fff 65%, transparent);
+  /* 线阶：减弱硬框感，边界交给阴影与表面差共同表达 */
+  --line-faint: color-mix(in srgb, var(--border-color) 48%, transparent);
   --line: var(--border-color);
   --line-strong: color-mix(in srgb, var(--text-primary) 18%, transparent);
   /* State 色板（active/selected 本期无消费方，先立账） */
   --state-hover: var(--hover-bg); /* P2 热修：P1 换名 codemod 曾把本行误改成自引用，hover 背景全失效——已复原 */
   --state-active: color-mix(in srgb, var(--text-primary) 8%, transparent);
   --state-selected: color-mix(in srgb, var(--accent-500) 15%, transparent); /* P2 §9.3：12%→15%——浅档近白底上可辨度不足（14-16% 带内单点调，组件不动） */
-  /* Motion（P1 终值：05 §8.1——dur-2/3/4 定档 .18/.24/.36s，全仓 var(--dur-N) 引用自动升格） */
-  --dur-1: .12s; --dur-2: .18s; --dur-3: .24s; --dur-4: .36s;
+  /* Motion（P1 终值：05 §8.1——dur-2/3/4 定档 .18/.24/.36s，全仓 var(--dur-N) 引用自动升格；
+     M1 增 --dur-modal（09-macos §4.1 Modal 200ms 进/120ms 出，token 化避免裸值） */
+  --dur-1: .12s; --dur-2: .18s; --dur-3: .24s; --dur-4: .36s; --dur-modal: .2s;
+  /* Depth/Motion：空间层级与 3D 场景动画；只在交互/入场时使用，静止不挂位移。 */
+  --depth-perspective: 1100px;
+  --depth-1: 0 1px 2px color-mix(in srgb, var(--text-primary) 6%, transparent), 0 5px 16px color-mix(in srgb, var(--text-primary) 5%, transparent);
+  --depth-2: 0 12px 32px color-mix(in srgb, var(--text-primary) 10%, transparent), 0 2px 8px color-mix(in srgb, var(--accent-500) 6%, transparent);
+  --depth-3: 0 26px 64px color-mix(in srgb, var(--text-primary) 14%, transparent), 0 6px 18px color-mix(in srgb, var(--text-primary) 7%, transparent);
   --ease-out: cubic-bezier(.2,.8,.2,1);
   --ease-in: cubic-bezier(.4,0,1,1);
   --ease-spring: cubic-bezier(.34,1.3,.4,1);
@@ -190,13 +192,13 @@
 
   /* ===== Chrome 仪器底座（06 §2：N1 token 增量；只在 :root 声明一次） ===== */
   /* ---- §2.1 控件几何（仪器密度阶；任何 chrome 控件取其一） ---- */
-  --control-h-sm: 1.75rem;   /* 28 chip/小钮 */
-  --control-h-md: 2rem;      /* 32 按钮/输入/分段 默认档 */
-  --control-h-lg: 2.25rem;   /* 36 模态主钮/工具行 */
+  --control-h-sm: 1.875rem;  /* 30 chip/小钮 */
+  --control-h-md: 2.125rem;  /* 34 按钮/输入/分段 默认档 */
+  --control-h-lg: 2.5rem;    /* 40 模态主钮/工具行 */
   --control-h-xs: 1.25rem;   /* 20 行内微钮（N3：rerun/usage-clear 等） */
-  --control-px: 0.625rem;    /* 10px 横向内衬（按钮/输入统一） */
-  --menu-item-h: 1.75rem;    /* 28 菜单项 */
-  --chrome-gap: 0.25rem;     /* 控件组内间距（取代散写 6/8px） */
+  --control-px: 0.75rem;     /* 12px 横向内衬（按钮/输入统一） */
+  --menu-item-h: 2rem;       /* 32 菜单项：可读且指针命中更从容 */
+  --chrome-gap: 0.375rem;    /* 6px 图标与文字间距（4px 基栅的半档仅作内部微距） */
   /* ---- §2.2 字排/图标阶 ---- */
   --tracking-label: 0.02em;    /* 按钮/标签 */
   --tracking-eyebrow: 0.06em;  /* 分区眉标（uppercase 中文不生效=预期） */
@@ -211,23 +213,46 @@
                                                                     /* hover 描边加深档（Linear 式，替代底色块 hover） */
   --shadow-menu: var(--elev-2-shadow);                              /* 菜单/popover 统一 elev-2 档（06-modern §2.4 改向合成影） */
   /* @提及 色（#资产侧同构用 --warn，不另设 token） */
-  --mention-char: #1d4ed8;
+  --mention-char: #2563eb;
   --mention-char-bg: color-mix(in srgb, var(--info) 14%, transparent);
   /* 编辑器查找命中（class 消费，color-mix 以 token 为输入即主题安全） */
   --find-match: color-mix(in srgb, var(--warn) 22%, transparent);
   --find-match-active: color-mix(in srgb, var(--warn) 42%, transparent);
   /* diff mark 底色（RichTextEditor diff-add/diff-del class 消费） */
-  --diff-add-bg: rgba(16, 185, 129, 0.18);
+  --diff-add-bg: rgba(59, 130, 246, 0.18);
   --diff-del-bg: rgba(220, 60, 60, 0.16);
-  /* 模态遮罩 */
-  --overlay-bg: rgba(20, 16, 10, 0.38);
+  /* 模态遮罩（M1：中性黑，撤暖棕） */
+  --overlay-bg: rgba(0, 0, 0, 0.34);
   /* 纸纹（默认关；外观「纸纹」背景写入 SVG data-URI） */
   --paper-texture: none;
-  /* 纸缘色（04 §A2：border-color 向 text-faint 走 40%——纸的「裁切边缘」，比边框深半档） */
-  --paper-edge: #cac3b8;
-  /* 焦点柔环 / accent 辉光（04 §C1；color-mix 以 token 为输入即主题自适应） */
-  --ring-soft: 0 0 0 3px color-mix(in srgb, var(--accent-500) 12%, transparent);
+  /* 纸缘色（M1 中性灰） */
+  --paper-edge: #d8d0c3;
+  /* 焦点环 / accent 辉光：焦点必须清晰可见，柔光只作辅助而非唯一指示。 */
+  --ring-soft: 0 0 0 3px color-mix(in srgb, var(--accent-500) 32%, transparent);
+  --ring-strong: 0 0 0 2px var(--surface-card), 0 0 0 4px color-mix(in srgb, var(--accent-500) 72%, transparent);
   --glow-accent: 0 4px 12px color-mix(in srgb, var(--accent-500) 25%, transparent);
+
+  /* macOS / Fluent 式 chrome：静态轻渐变 + 顶缘受光，不做昂贵全屏 blur。 */
+  --chrome-start: color-mix(in srgb, var(--bg-canvas) 92%, #fff 8%);
+  --chrome-end: var(--bg-secondary);
+  --chrome-highlight: inset 0 1px 0 color-mix(in srgb, #fff 58%, transparent);
+  --control-surface: linear-gradient(180deg, color-mix(in srgb, var(--bg-canvas) 92%, #fff 8%) 0%, var(--bg-canvas) 100%);
+  --control-surface-hover: linear-gradient(180deg, #fff 0%, var(--bg-canvas) 100%);
+  --control-shadow: 0 1px 2px color-mix(in srgb, var(--text-primary) 7%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 82%, transparent);
+  --control-shadow-hover: 0 4px 12px color-mix(in srgb, var(--text-primary) 10%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 88%, transparent);
+  --accent-contrast: #ffffff;
+  --switch-knob: #ffffff; /* 恒定高光材质：深浅主题均为白色滑珠 */
+
+  /* Studio 工作侧栏：深靛蓝静态渐变与半透明仪器面，不与内容卡面混用。 */
+  --shell-bg: linear-gradient(180deg, #1c2a42 0%, #172033 46%, #121b2c 100%);
+  --shell-surface: color-mix(in srgb, #2d3f5f 58%, transparent);
+  --shell-surface-hover: color-mix(in srgb, #3a506f 72%, transparent);
+  --shell-text: #eef4ff;
+  --shell-muted: #a1b0c6;
+  --shell-line: rgba(221, 231, 245, 0.12);
+  --shell-active: rgba(96, 165, 250, 0.25);
+  --shell-accent: #a9cdfd;
+  --shell-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(3, 10, 22, 0.12);
 }
 
 /* 编辑器排版实验（00 期 §6.2 预留开关，03 期 §7 落地）：宽排档。
@@ -240,211 +265,91 @@
 
 /* 主题 CSS 变量 - 深色主题 */
 :root.dark {
-  /* ===== 换代表面暗档配方（06-modern §2.1：desk 再压深一档；well 改向黑混合——
-     暗档 tertiary 与 canvas 几乎同值，浅档 12% 混不可辨） ===== */
-  --surface-desk: color-mix(in srgb, var(--bg-primary) 94%, #000);
+  /* ===== 暗档材质：低亮度环境光，不用透明正文面；well 改向黑混合 ===== */
+  --surface-desk:
+    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--accent-500) 8%, transparent) 0%, transparent 44%),
+    linear-gradient(145deg, var(--bg-primary) 0%, color-mix(in srgb, var(--bg-primary) 94%, #000) 100%);
   --surface-well: color-mix(in srgb, var(--bg-canvas) 92%, #000);
 
-  /* 背景色 - 暖深色（深牛皮纸感） */
-  --bg-primary: #1a1815;
-  --bg-secondary: #292724;
-  --bg-tertiary: #1a1915;
-  --bg-canvas: #1e1c18;
+  /* 背景色 - 近黑中性灰（M1：撤暖牛皮纸；paper 比桌面亮一档的实色） */
+  --bg-primary: #1e1e20;
+  --bg-secondary: #2a2a2d;
+  --bg-tertiary: #1a1a1c;
+  --bg-canvas: #242427;
   /* 纸面底色（08 期 §4.1）：灯下纸——比桌面 --bg-primary 亮一档 */
-  --paper-bg: #26231e;
-  --bg-panel: #25231f; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */
+  --paper-bg: #262629;
+  --bg-panel: #242426; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */
 
-  /* 文本色 - 暖白 */
-  --text-primary: #ede8df;
-  --text-secondary: #bfb8ab;
-  --text-muted: #8a8275;
+  /* 文本色 - 近白中性 */
+  --text-primary: #f5f5f7;
+  --text-secondary: #c7c7cc;
+  --text-muted: #98989d;
 
-  /* 边框 - 暖灰 */
-  --border-color: #3a3530;
-  --hover-bg: #33302a;
+  /* 边框 - 中性深灰 */
+  --border-color: #3a3a3e;
+  --hover-bg: #333338;
 
   /* 滚动条 */
-  --scrollbar-thumb: #4a4540;
-  --scrollbar-thumb-hover: #5c5650;
+  --scrollbar-thumb: #48484d;
+  --scrollbar-thumb-hover: #5c5c62;
 
-  /* 强调色 - 深色模式稍亮 */
-  --accent-400: #8b6de8;
-  --accent-500: #a78bfa;
-  --accent-600: #c4b5fd;
+  /* 强调色 - 暗档靛蓝提亮，保持与浅档同一色相而非另起主题 */
+  --accent-400: #93c5fd;
+  --accent-500: #60a5fa;
+  --accent-600: #3b82f6;
 
   /* ---- §2.5 语义状态色八件套（深色侧） ---- */
-  --ok: #34d399;
-  --ok-bg: #0f2b22;
+  --ok: #60a5fa;
+  --ok-bg: #172a46;
   --warn: #fbbf24;
   --warn-bg: #33270e;
   --danger: #f87171;
   --danger-bg: #3a1a1a;
-  --info: #93c5fd;
-  --info-bg: #15243d;
+  --info: #7dd3fc;
+  --info-bg: #18344d;
 
-  /* ---- §2.5 深色浮层底色（P1 §8.2 阶梯：float=canvas+7% 白混） ---- */
-  --bg-elevated: #2e2c28;
+  /* ---- §2.5 深色浮层底色（P1 §8.2 阶梯：float=canvas+白混） ---- */
+  --bg-elevated: #323236;
 
   /* ---- §2.4 纯装饰淡字档（深色侧） ---- */
-  --text-faint: #6b6459;
+  --text-faint: #6e6e73;
 
   /* ---- 签名恒定色（深档）：mint-ink/bg/line 提亮保对比；gold/atlas 族浅深同值不覆写 ---- */
-  --mint-ink: #6ee7b7;
-  --mint-bg: rgba(20, 46, 38, 0.55);
-  --mint-line: rgba(110, 231, 183, 0.35);
+  --mint-ink: #93c5fd;
+  --mint-bg: rgba(23, 42, 70, 0.55);
+  --mint-line: rgba(147, 197, 253, 0.35);
   --cinnabar: #c8553c;
   --cinnabar-bright: #e0684f;
   --foreshadow: #c084fc;
   --truth-partial: #a98fd4;
-  --truth-open: #86a383;
-  --shadow-sm: 0 1px 2px rgba(20, 17, 30, 0.5);
-  --shadow-md: 0 4px 12px rgba(20, 17, 30, 0.55);
-  --shadow-lg: 0 12px 32px rgba(20, 17, 30, 0.6);
-  --shadow-paper: 0 8px 20px rgba(20, 17, 30, 0.5);
-  --mention-char: #93c5fd;
+  --truth-open: #86a9d0;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --shadow-paper: 0 8px 20px rgba(0, 0, 0, 0.5);
+  --mention-char: #60a5fa;
   --overlay-bg: rgba(0, 0, 0, 0.55);
-  --paper-edge: #4e4840;
+  --paper-edge: #46464b;
+
+  /* 暗档 chrome：浮面略亮于桌面，白字只用于深色底；浅蓝主钮改用深字保对比。 */
+  --chrome-start: color-mix(in srgb, var(--bg-secondary) 90%, #fff 10%);
+  --chrome-end: var(--bg-secondary);
+  --chrome-highlight: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+  --control-surface: linear-gradient(180deg, color-mix(in srgb, var(--bg-canvas) 90%, #fff 10%) 0%, var(--bg-canvas) 100%);
+  --control-surface-hover: linear-gradient(180deg, color-mix(in srgb, var(--bg-canvas) 82%, #fff 18%) 0%, color-mix(in srgb, var(--bg-canvas) 94%, #fff 6%) 100%);
+  --control-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent);
+  --control-shadow-hover: 0 5px 16px rgba(0, 0, 0, 0.4), inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent);
+  --accent-contrast: #10253a;
+  --hl-top: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
 }
 
 /* ============================================================
-   主题覆写块（01-theme-architecture §1.1/§3）
-   二维正交：主题 id 挂 data-theme，明暗继续挂 .dark class。
-   data-theme='paper' 时无覆写块——:root 即暖纸，旧用户零回归。
-   每块只覆写颜色/阴影/字体栈；几何 token（字阶/间距/圆角/z 表/
-   --editor-*）任何主题不得覆写。八块值全部照 01 §3.2-§3.5 落表。
-   预览色值同源维护于 components/appearancePreviewPresets.ts（05 §9.1
-   THEME_PREVIEW_PRESETS 集中）——改主题实色两边一起改。
+   旧五主题 data-theme 覆写块已退役（M6A 清理，13-macos §1）
+   macOS token 收敛后外观只剩明暗两维（useAppearance v2 只写 .dark /
+   motion-low，applyAppearance 主动 removeAttribute("data-theme")），
+   minimal/soft/pro/anime 八块覆写不再有任何运行路径，整块删除。
+   默认 :root / .dark 的 macOS token 是唯一主题真相源。
    ============================================================ */
-
-/* ---- 极简 minimal：高对比黑白灰 · 一点冷钢蓝 · 标题换无衬线（「校样稿」） ---- */
-[data-theme='minimal'] {
-  --bg-primary: #f4f4f2; --bg-secondary: #fafafa; --bg-tertiary: #eaeae7;
-  --bg-canvas: #ffffff; --paper-bg: #ffffff; --bg-panel: #eaeae7; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #ffffff;
-  --text-primary: #161616; --text-secondary: #4f4f4f; --text-muted: #6d6d6d; --text-faint: #a6a6a6;
-  --border-color: #e0e0dd; --hover-bg: #ececea;
-  --scrollbar-thumb: #c6c6c3; --scrollbar-thumb-hover: #9e9e9b;
-  --accent-400: #6f90f2; --accent-500: #3b62d8; --accent-600: #2e4db0;
-  --ok: #0b7a4b; --ok-bg: #e2f2e9; --warn: #96620a; --warn-bg: #f8eed7;
-  --danger: #c02c2c; --danger-bg: #fae7e7; --info: #2e4db0; --info-bg: #e6ecfb;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
-  --shadow-paper: 0 4px 14px rgba(0, 0, 0, 0.05);
-  --paper-edge: #c9c9c7;
-  --font-heading: 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
-}
-[data-theme='minimal'].dark {
-  --bg-primary: #0e0e0e; --bg-secondary: #1e1e1e; --bg-tertiary: #0f0f0f;
-  --bg-canvas: #121212; --paper-bg: #191919; --bg-panel: #191919; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #232323;
-  --text-primary: #ececec; --text-secondary: #b3b3b3; --text-muted: #8c8c8c; --text-faint: #565656;
-  --border-color: #2b2b2b; --hover-bg: #242424;
-  --scrollbar-thumb: #3a3a3a; --scrollbar-thumb-hover: #4e4e4e;
-  --accent-400: #7aa0f5; --accent-500: #94b4f8; --accent-600: #b6ccfb;
-  --ok: #5cc98e; --ok-bg: #12291d; --warn: #e0b054; --warn-bg: #2e2410;
-  --danger: #e57373; --danger-bg: #331414; --info: #94b4f8; --info-bg: #18223d;
-  --shadow-sm: 0 1px 2px rgba(18, 22, 30, 0.5);
-  --shadow-md: 0 4px 12px rgba(18, 22, 30, 0.55);
-  --shadow-lg: 0 12px 32px rgba(18, 22, 30, 0.6);
-  --shadow-paper: 0 4px 14px rgba(18, 22, 30, 0.5);
-  --paper-edge: #3c3c3c;
-}
-
-/* ---- 柔和 soft：低饱和奶油 · 雾玫瑰 accent · 阴影大而软（「羊绒毯上的奶茶」） ---- */
-[data-theme='soft'] {
-  --bg-primary: #f5f0e8; --bg-secondary: #faf6ef; --bg-tertiary: #efe7da;
-  --bg-canvas: #fdfaf4; --paper-bg: #fdfaf4; --bg-panel: #efe7da; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #ffffff;
-  --text-primary: #4b423b; --text-secondary: #7d7166; --text-muted: #8d8172; --text-faint: #b3a898;
-  --border-color: #e6dccd; --hover-bg: #f0e8db;
-  --scrollbar-thumb: #d3c7b4; --scrollbar-thumb-hover: #b5a891;
-  --accent-400: #cfa0ab; --accent-500: #b77e8d; --accent-600: #a36778;
-  --ok: #5d8a6a; --ok-bg: #e3ede2; --warn: #b08a4a; --warn-bg: #f5ecd9;
-  --danger: #b65b5b; --danger-bg: #f5e4e4; --info: #7d93ad; --info-bg: #e6ecf1;
-  --shadow-sm: 0 1px 3px rgba(120, 100, 80, 0.08);
-  --shadow-md: 0 6px 18px rgba(120, 100, 80, 0.10);
-  --shadow-lg: 0 16px 40px rgba(120, 100, 80, 0.14);
-  --shadow-paper: 0 6px 16px rgba(120, 100, 80, 0.07);
-  --paper-edge: #d2c7b8;
-}
-[data-theme='soft'].dark {
-  --bg-primary: #221d19; --bg-secondary: #302b24; --bg-tertiary: #201c16;
-  --bg-canvas: #252019; --paper-bg: #2d2822; --bg-panel: #2c2720; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #343029;
-  --text-primary: #ece2d6; --text-secondary: #c3b6a6; --text-muted: #9b8f80; --text-faint: #6e6455;
-  --border-color: #3e372f; --hover-bg: #37312a;
-  --scrollbar-thumb: #4a423a; --scrollbar-thumb-hover: #5d5348;
-  --accent-400: #d3a4b1; --accent-500: #d9a7b0; --accent-600: #e5bec5;
-  --ok: #8fb896; --ok-bg: #25301f; --warn: #d3ac6c; --warn-bg: #35290f;
-  --danger: #d98b8b; --danger-bg: #382020; --info: #9db4c9; --info-bg: #232e38;
-  --shadow-sm: 0 1px 3px rgba(26, 20, 21, 0.45);
-  --shadow-md: 0 6px 18px rgba(26, 20, 21, 0.5);
-  --shadow-lg: 0 16px 40px rgba(26, 20, 21, 0.55);
-  --shadow-paper: 0 6px 16px rgba(26, 20, 21, 0.45);
-  --paper-edge: #51493e;
-}
-
-/* ---- 专业 pro：冷灰蓝工作台 · 钢蓝 accent · 阴影冷调（「编辑部日光灯/夜班审校台」） ---- */
-[data-theme='pro'] {
-  --bg-primary: #eef1f5; --bg-secondary: #f5f7fa; --bg-tertiary: #e4e9ef;
-  --bg-canvas: #fbfcfe; --paper-bg: #ffffff; --bg-panel: #e4e9ef; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #ffffff;
-  --text-primary: #20262e; --text-secondary: #525c68; --text-muted: #66707c; --text-faint: #9aa3ad;
-  --border-color: #d6dde4; --hover-bg: #e6ebf1;
-  --scrollbar-thumb: #bcc5cf; --scrollbar-thumb-hover: #9aa5b2;
-  --accent-400: #5d8fd1; --accent-500: #2f6db3; --accent-600: #265a98;
-  --ok: #177a52; --ok-bg: #def0e7; --warn: #a06a08; --warn-bg: #f9efd6;
-  --danger: #bb3232; --danger-bg: #f9e4e4; --info: #2f6db3; --info-bg: #e2ecf7;
-  --shadow-sm: 0 1px 2px rgba(30, 50, 70, 0.06);
-  --shadow-md: 0 4px 14px rgba(30, 50, 70, 0.09);
-  --shadow-lg: 0 12px 32px rgba(30, 50, 70, 0.13);
-  --shadow-paper: 0 6px 18px rgba(30, 50, 70, 0.07);
-  --paper-edge: #bec6ce;
-}
-[data-theme='pro'].dark {
-  --bg-primary: #10151b; --bg-secondary: #1e242a; --bg-tertiary: #0f151b;
-  --bg-canvas: #12181f; --paper-bg: #1a222b; --bg-panel: #191f26; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #23282f;
-  --text-primary: #e3e9ef; --text-secondary: #b0bac5; --text-muted: #8792a0; --text-faint: #5c6672;
-  --border-color: #2a343f; --hover-bg: #232d38;
-  --scrollbar-thumb: #39444f; --scrollbar-thumb-hover: #4b5764;
-  --accent-400: #6fa3dc; --accent-500: #82b3e5; --accent-600: #a4c8ec;
-  --ok: #5cb98d; --ok-bg: #14271f; --warn: #d9a94f; --warn-bg: #2d2410;
-  --danger: #e07b7b; --danger-bg: #341919; --info: #82b3e5; --info-bg: #182738;
-  --shadow-sm: 0 1px 2px rgba(16, 21, 27, 0.5);
-  --shadow-md: 0 4px 14px rgba(16, 21, 27, 0.55);
-  --shadow-lg: 0 12px 32px rgba(16, 21, 27, 0.6);
-  --shadow-paper: 0 6px 18px rgba(16, 21, 27, 0.5);
-  --paper-edge: #3e4853;
-}
-
-/* ---- 二次元 anime：樱饼浅档/霓虹夜空深档 · 圆体标题栈（「轻小说文库本」） ---- */
-[data-theme='anime'] {
-  --bg-primary: #fff2f6; --bg-secondary: #fff8fa; --bg-tertiary: #fbe6ee;
-  --bg-canvas: #fffcfd; --paper-bg: #fffdfd; --bg-panel: #fbe6ee; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #ffffff;
-  --text-primary: #43304e; --text-secondary: #7d6586; --text-muted: #8d7595; --text-faint: #bba8c0;
-  --border-color: #f2d7e3; --hover-bg: #fbe9f1;
-  --scrollbar-thumb: #ecc3d4; --scrollbar-thumb-hover: #d9a3bb;
-  --accent-400: #f77bab; --accent-500: #ef5390; --accent-600: #d63d7c;
-  --ok: #1fae7d; --ok-bg: #d9f5ea; --warn: #d98a12; --warn-bg: #fdf0d7;
-  --danger: #e84a6f; --danger-bg: #fde3ea; --info: #5b8def; --info-bg: #e3ecfd;
-  --shadow-sm: 0 1px 3px rgba(200, 80, 130, 0.10);
-  --shadow-md: 0 4px 14px rgba(200, 80, 130, 0.12);
-  --shadow-lg: 0 14px 36px rgba(200, 80, 130, 0.16);
-  --shadow-paper: 0 6px 18px rgba(200, 80, 130, 0.10);
-  --paper-edge: #dcc4d5;
-  --font-heading: 'Yuanti SC', 'YouYuan', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
-[data-theme='anime'].dark {
-  --bg-primary: #17101f; --bg-secondary: #241e2c; --bg-tertiary: #160f1c;
-  --bg-canvas: #191221; --paper-bg: #221a2c; --bg-panel: #201928; /* deprecated: 由 --surface-overlay 接替，P2 后删除 */ --bg-elevated: #292331;
-  --text-primary: #f3eafd; --text-secondary: #cbb8dd; --text-muted: #a08bb3; --text-faint: #6e5c80;
-  --border-color: #372847; --hover-bg: #2c2139;
-  --scrollbar-thumb: #46355c; --scrollbar-thumb-hover: #5a4674;
-  --accent-400: #ff8fbb; --accent-500: #ffa5c8; --accent-600: #ffc2d9;
-  --ok: #4fd6a4; --ok-bg: #142b24; --warn: #f0b95a; --warn-bg: #33260e;
-  --danger: #ff7d9c; --danger-bg: #3a1824; --info: #8ab0ff; --info-bg: #1b2540;
-  --shadow-sm: 0 1px 3px rgba(31, 20, 24, 0.5);
-  --shadow-md: 0 4px 14px rgba(31, 20, 24, 0.55);
-  --shadow-lg: 0 14px 36px rgba(31, 20, 24, 0.6);
-  --shadow-paper: 0 6px 18px rgba(31, 20, 24, 0.5);
-  --paper-edge: #4d3d5e;
-}
 
 /* 全局样式 */
 * {
@@ -463,33 +368,30 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'kern', 'liga', 'tnum';
   background: var(--bg-primary);
   color: var(--text-primary);
 }
 
-/* ---- 自定义背景层（01 §1.4）：只换「桌面层」，纸面/古地图/书封不动 ----
-   属性由 useAppearance.apply() 写在 documentElement 上（body 继承）；
-   index.html 内联防闪脚本同源写入。--user-bg-* 缺省=跟随主题（层透明零成本）。 */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: var(--user-bg-color, none);
-  background-image: var(--user-bg-image, none);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  pointer-events: none;
+button,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
 }
-/* 遮罩层：深浅档自动反色（浅=白纱/深=黑纱），保证桌面内容不被背景图吞掉可读性 */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: var(--user-bg-veil, none);
-  pointer-events: none;
+
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+  cursor: pointer;
+}
+
+button:disabled,
+[role='button'][aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+::placeholder {
+  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+  opacity: 1;
 }
 
 input,
@@ -498,10 +400,10 @@ textarea,
   caret-color: var(--accent-500);
 }
 
-/* 滚动条样式 */
+/* 滚动条样式（M1 Mac 风：8px 全圆角胶囊 thumb＋透明垫边，hover 加深不放大） */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -510,11 +412,15 @@ textarea,
 
 ::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: var(--radius-xs);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 /* 打字机效果光标 */
@@ -535,8 +441,33 @@ textarea,
 
 /* ====== 全局交互动效 ====== */
 
+/* ---- M1 全局微交互地基（09-macos §4.1/§4.2）----
+   :where 零特异性兜底：只给没写自己 transition 的裸控件补颜色/边框/阴影过渡，
+   组件任何 class 级 transition 声明自动胜出（含 Teleport/Transition 元素的
+   transform 动画——本规则不含 transform，且特异性恒为 0，不会覆盖）。
+   输入类只过渡边框/焦点环/底色，不缩放不做尺寸跳动。禁止 transition:all。 */
+:where(button, [role='button'], input, select, textarea) {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-out);
+}
+:where(button, [role='button']) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+}
+/* 按钮轻按下缩放：disabled / aria-disabled 不响应；输入控件不缩放；
+   带 .no-press 或自带 transform 规则的元素不受影响（零特异性天然让位） */
+:where(
+  button:not(:disabled):not([aria-disabled='true']):not(.no-press):active,
+  [role='button']:not(:disabled):not([aria-disabled='true']):not(.no-press):active
+) {
+  transform: scale(0.98);
+}
+:where(button:disabled, [role='button'][aria-disabled='true']) {
+  cursor: default;
+}
+
 /* 主按钮微交互 */
-/* 06-modern §6.3：.btn-primary 旧 hover 浮起/落影段退役——立体规格收编 .btn-primary-instrument */
+/* 06-modern §6.3：.btn-primary 旧 hover 浮起/落影段退役——立体规格收编 :is(.btn-primary-instrument, .btn-primary) */
 
 /* 卡片悬停效果（06 评审点 4 拍板：N2 去 translateY 抬升，改「阴影档提升+描边加深」——
    仪器式克制，位移 hover 与本语言冲突；motion-low 毯式覆盖不变） */
@@ -548,57 +479,59 @@ textarea,
   border-color: var(--hover-line);
 }
 
-/* 模态框进出动画（2026-09-17 all→白名单：防误动画布局属性，合成器只管 opacity/transform） */
+/* 模态框进出动画（M1：200ms 进/120ms 出，内容 98.5% 缩放＋6px 上移；
+   只动 opacity/transform 合成属性，禁 transition:all） */
 .modal-enter-active {
-  transition: opacity var(--dur-3) var(--ease-out);
+  transition: opacity var(--dur-modal) var(--ease-out);
 }
 .modal-enter-active .modal-content {
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
+  transition: transform var(--dur-modal) var(--ease-out), opacity var(--dur-modal) var(--ease-out);
 }
 .modal-leave-active {
-  transition: opacity var(--dur-3) var(--ease-in);
+  transition: opacity var(--dur-1) var(--ease-in);
 }
 .modal-leave-active .modal-content {
-  transition: transform var(--dur-3) var(--ease-in), opacity var(--dur-3) var(--ease-in);
+  transition: transform var(--dur-1) var(--ease-in), opacity var(--dur-1) var(--ease-in);
 }
 .modal-enter-from {
   opacity: 0;
 }
 .modal-enter-from .modal-content {
-  transform: scale(0.95) translateY(8px);
+  transform: perspective(var(--depth-perspective)) rotateX(-4deg) translateZ(36px) scale(0.985);
+  transform-origin: center 70%;
   opacity: 0;
 }
 .modal-leave-to {
   opacity: 0;
 }
 .modal-leave-to .modal-content {
-  transform: scale(0.95) translateY(8px);
+  transform: scale(0.985) translateY(6px);
   opacity: 0;
 }
 
 /* 模态内容过渡 */
 .modal-content {
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
+  transition: transform var(--dur-modal) var(--ease-out), opacity var(--dur-modal) var(--ease-out);
 }
 
-/* 淡入动画（用于标签页内容切换） */
+/* 淡入动画（用于标签页内容切换；M1：180ms 进/120ms 出） */
 .fade-enter-active {
-  transition: opacity var(--dur-3) var(--ease-out);
+  transition: opacity var(--dur-2) var(--ease-out);
 }
 .fade-leave-active {
-  transition: opacity var(--dur-2) var(--ease-in);
+  transition: opacity var(--dur-1) var(--ease-in);
 }
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
 }
 
-/* 滑入动画（用于侧边面板） */
+/* 滑入动画（用于侧边面板；all→白名单：只动 opacity/transform） */
 .slide-fade-enter-active {
-  transition: all var(--dur-3) var(--ease-out);
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 .slide-fade-leave-active {
-  transition: all var(--dur-3) var(--ease-in);
+  transition: opacity var(--dur-1) var(--ease-in), transform var(--dur-1) var(--ease-in);
 }
 .slide-fade-enter-from {
   opacity: 0;
@@ -611,7 +544,7 @@ textarea,
 
 /* ============================================================
    NLE-ADF 2.0 幽灵草稿（Ghost Draft）
-   AI 微缝合/代笔的待确认文本：薄荷绿/琥珀底色 + 呼吸微光。
+   AI 微缝合/代笔的待确认文本：蓝色/琥珀底色 + 呼吸微光。
    Enter 锁死摘 mark 变正文；Esc 连节点蒸发（样式随节点消失）。
    ============================================================ */
 .ghost-draft {
@@ -620,8 +553,8 @@ textarea,
      幽灵上屏期间该行后半段整体错位（2026-09-09「对不齐」）；
      box-shadow 的 1px 光环已足够勾勒底色边界 */
   padding: 0;
-  /* 呼吸微光：2.6s 一个周期，低频不干扰阅读改稿 */
-  animation: ghost-draft-breathe 2.6s ease-in-out infinite;
+  /* M1（09-macos §2.2-5）：撤永久呼吸循环——幽灵静置即静态底色光环，
+     出现/采纳/蒸发由 Transition 与 mark 增删提供一次性反馈，不再持续吸引注意 */
 }
 
 .ghost-draft--mint {
@@ -640,10 +573,7 @@ textarea,
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 12%, transparent);
 }
 
-@keyframes ghost-draft-breathe {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.25); }
-}
+/* ghost-draft-breathe 已随 M1 永久呼吸退役删除（循环动画预算=0） */
 
 /* 03 下一阶段 M3：转正后幽灵段的「AI 来源·未审」细虚线标记（= 书签可视化，
    GhostTrack Decoration 注 class；持续到作者首次编辑该段——碰过即消） */
@@ -875,11 +805,15 @@ textarea,
   height: 6px;
   border-radius: 999px;
   background: var(--mint);
-  animation: state-pill-pulse 1.6s ease-in-out infinite;
+  /* M1：默认静态——脉冲只属于真实运行中的任务（.state-pill--running 修饰类） */
 }
 @keyframes state-pill-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.35; }
+}
+/* 真实任务循环：仅运行中允许；完成/取消/卸载即摘类停止 */
+.state-pill--running .state-pill__dot {
+  animation: state-pill-pulse 1.6s ease-in-out infinite;
 }
 .state-pill--error {
   background: var(--danger-bg);
@@ -887,7 +821,6 @@ textarea,
 }
 .state-pill--error .state-pill__dot {
   background: var(--danger);
-  animation: none;
 }
 /* 04 期 §2.3 AI 辅助开关带字 pill（取代 03 期 §5.1 纯图标形态） */
 .assist-toggle {
@@ -902,7 +835,8 @@ textarea,
   color: var(--text-muted);
   font-size: var(--text-base);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* all→白名单（M1）：只过渡实际变化的颜色/底色 */
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
 }
 .assist-toggle:hover {
   background: var(--state-hover);
@@ -937,10 +871,11 @@ textarea,
    inspector-drawer 过渡名被助手面板 Transition 复用，仅保留过渡规则 */
 
 .inspector-drawer-enter-active {
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
+  /* M3B 契约：Inspector 220ms 进 / 120ms 出（10-macos §3.2） */
+  transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out);
 }
 .inspector-drawer-leave-active {
-  transition: transform var(--dur-2) var(--ease-in), opacity var(--dur-2) var(--ease-in);
+  transition: transform 120ms var(--ease-in), opacity 120ms var(--ease-in);
 }
 .inspector-drawer-enter-from,
 .inspector-drawer-leave-to {
@@ -1005,8 +940,8 @@ textarea,
   max-width: 300px;
   border-radius: var(--radius-md);
   background: var(--surface-veil);      /* 06-modern §6.2：悬浮于稿纸上的毛玻璃小卡 */
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
   padding: 4px;
 }
 
@@ -1029,7 +964,7 @@ textarea,
   padding: 0 6px;
   margin-left: 4px;
   border-left: 1px solid var(--border-color, #e0dbd3);
-  color: var(--accent-500, #7c6aad);
+  color: var(--accent-500, #2563eb);
   white-space: nowrap;
 }
 .outline-note-pop__anchors {
@@ -1054,8 +989,8 @@ textarea,
 }
 .outline-note-pop__anchor-opt.is-on {
   border-style: solid;
-  border-color: var(--accent-500, #7c6aad);
-  color: var(--accent-500, #7c6aad);
+  border-color: var(--accent-500, #2563eb);
+  color: var(--accent-500, #2563eb);
 }
 
 /* ============================================================
@@ -1066,7 +1001,7 @@ textarea,
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-xs);
+  /* 不覆写 border-radius：outline 会自然跟随控件原有圆角，聚焦不再改变几何。 */
 }
 :focus:not(:focus-visible) {
   outline: none;
@@ -1187,7 +1122,8 @@ textarea,
 /* 覆盖式面板（不推挤画布） */
 .inspector-drawer {
   position: fixed;
-  top: 0;
+  /* M2 起全局限高扣除 52px 标题栏：Inspector 不覆盖全局对象与设置入口 */
+  top: 52px;
   right: 0;
   bottom: 0;
   width: 380px;
@@ -1195,18 +1131,19 @@ textarea,
   z-index: 85;
   background: var(--bg-secondary);
   border-left: 1px solid var(--line-faint);
-  /* 04 §A2-3 多层纸叠影：-4px 硬偏移=画布侧露出下层纸错边，叠加主题大影 */
-  box-shadow: -4px 0 0 -1px var(--paper-edge), var(--shadow-lg);
+  /* 覆盖式面板：纯环境影，不再使用纸叠边 */
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 .inspector-drawer-enter-active {
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
+  /* M3B 契约：Inspector 220ms 进 / 120ms 出（10-macos §3.2） */
+  transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out);
 }
 .inspector-drawer-leave-active {
-  transition: transform var(--dur-2) var(--ease-in), opacity var(--dur-2) var(--ease-in);
+  transition: transform 120ms var(--ease-in), opacity 120ms var(--ease-in);
 }
 .inspector-drawer-enter-from,
 .inspector-drawer-leave-to {
@@ -1234,17 +1171,30 @@ textarea,
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  background: var(--bg-elevated);
+  background: var(--surface-veil);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
   border: 1px solid var(--line-faint);
   border-left: none;
   border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  box-shadow: var(--elev-2-shadow);
   color: var(--text-muted);
   cursor: pointer;
   z-index: var(--z-page-chrome);
-  transition: opacity var(--dur-4) var(--ease-out);
+  transition: opacity var(--dur-4) var(--ease-out), color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
 .desk-spine:hover {
   color: var(--text-primary);
+  border-color: var(--hover-line); /* M3B：hover 描边化（与右缘栏同律） */
+  background: var(--state-hover);
+}
+.desk-spine:active {
+  color: var(--text-primary);
+  background: var(--state-active); /* M3B：pressed 档 */
+}
+.desk-spine:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px; /* 左缘贴边，环收内侧 */
 }
 .desk-spine__label {
   writing-mode: vertical-rl;
@@ -1266,17 +1216,18 @@ textarea,
   background: var(--surface-panel);
   background-image: var(--paper-texture); /* 06-modern §4.3：文房件纸纹（外观设置控制，默认 none） */
   border-right: 1px solid var(--line-faint);
-  /* 04 §A2-3 多层纸叠影（镜像：右缘抽出，下层纸露左缘） */
-  box-shadow: 4px 0 0 -1px var(--paper-edge), var(--shadow-lg);
+  /* 目录抽屉：纯环境影，不再使用纸叠边 */
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .toc-drawer-enter-active {
-  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
+  /* M3B 契约：目录抽屉 200ms 进 / 120ms 出（10-macos §3.2） */
+  transition: transform 200ms var(--ease-out), opacity 200ms var(--ease-out);
 }
 .toc-drawer-leave-active {
-  transition: transform var(--dur-2) var(--ease-in), opacity var(--dur-2) var(--ease-in);
+  transition: transform 120ms var(--ease-in), opacity 120ms var(--ease-in);
 }
 .toc-drawer-enter-from,
 .toc-drawer-leave-to {
@@ -1296,10 +1247,11 @@ textarea,
   align-items: center;
   gap: 2px;
   padding: var(--space-2) 0;
-  background: var(--bg-elevated);
+  background: var(--surface-float);
   border: 1px solid var(--line-faint);
   border-right: none;
   border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  box-shadow: var(--elev-2-shadow);
   z-index: var(--z-page-chrome);
   transition: opacity var(--dur-4) var(--ease-out);
 }
@@ -1315,15 +1267,28 @@ textarea,
   border-radius: var(--radius-md);
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* all→白名单（M1）：色/边/底，不含 transform（防吞组件位移动画） */
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .assist-rail__btn:hover {
   background: var(--state-hover);
   border-color: var(--hover-line); /* N3 §4：hover 描边化 */
   color: var(--text-primary);
 }
+.assist-rail__btn:active {
+  background: var(--state-active); /* M3B：pressed 档 */
+  color: var(--text-primary);
+}
+.assist-rail__btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
 .assist-rail__btn--active {
   color: var(--accent-500);
+}
+/* M3B：选中（面板开在该分区）= 稳定 tint 底，不与 hover 抢 */
+.assist-rail__btn--active:not(:hover) {
+  background: color-mix(in srgb, var(--accent-500) 10%, transparent);
 }
 .assist-rail__btn--bottom {
   margin-top: auto;
@@ -1331,7 +1296,7 @@ textarea,
 .assist-rail__divider {
   width: 24px;
   height: 1px;
-  background: var(--border-color);
+  background: var(--line-faint);
   margin: var(--space-1) 0;
 }
 .assist-rail__dot {
@@ -1560,7 +1525,7 @@ textarea,
   cursor: pointer;
 }
 .qen-btn.primary {
-  /* 实底/边框/文字由 .btn-primary-instrument 提供（模板挂类） */
+  /* 实底/边框/文字由 :is(.btn-primary-instrument, .btn-primary) 提供（模板挂类） */
 }
 .qen-btn:disabled {
   opacity: 0.55;
@@ -1661,11 +1626,11 @@ textarea,
   font-style: italic;
 }
 
-/* 「同时新建」勾选区（关联式录入）——旧硬编码 accent 紫（#7c6aad=rgb(124,106,173)）
+/* 「同时新建」勾选区（关联式录入）——旧硬编码 accent 紫（#2563eb=rgb(124,106,173)）
    已换 color-mix(var(--accent-500))（05 §9.2），alpha 逐字保留、随主题换色 */
 .qen-new {
   border: 1px dashed color-mix(in srgb, var(--accent-500) 45%, transparent);
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
   padding: 0.45rem 0.55rem;
   display: flex;
   flex-direction: column;
@@ -1844,7 +1809,7 @@ textarea,
 }
 
 /* ---- §3.1 按钮：primary（信号实底，C6 范式） ---- */
-.btn-primary-instrument {
+:is(.btn-primary-instrument, .btn-primary) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1852,30 +1817,33 @@ textarea,
   min-height: var(--control-h-md);
   padding: 0 var(--control-px);
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 550;
   letter-spacing: var(--tracking-label);
   font-family: inherit;
   white-space: nowrap; /* N2 前置修复：flex 挤压下 CJK 钮文案不折行（既有病灶） */
   border-radius: var(--radius-sm);
-  background: var(--accent-500);
-  border: 1px solid var(--accent-500);
-  color: var(--bg-canvas);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-500) 92%, #fff 8%) 0%, var(--accent-600) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent-600) 62%, transparent);
+  color: var(--accent-contrast);
   cursor: pointer;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent),
+              0 3px 8px color-mix(in srgb, var(--accent-500) 22%, transparent);
   transition: background var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
 }
-.btn-primary-instrument {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent),
-              0 1px 2px color-mix(in srgb, var(--accent-500) 28%, transparent);
+:is(.btn-primary-instrument, .btn-primary):hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-500) 84%, #fff 16%) 0%, var(--accent-500) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent), 0 7px 18px color-mix(in srgb, var(--accent-500) 25%, transparent);
 }
-.btn-primary-instrument:hover:not(:disabled) {
+:is(.btn-primary-instrument, .btn-primary):active:not(:disabled) {
   background: var(--accent-600);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 25%, transparent), var(--glow-accent);
-}
-.btn-primary-instrument:active:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-600) 92%, #000);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, #000 16%, transparent);
   transform: scale(0.98);
 }
-.btn-primary-instrument:disabled {
+:is(.btn-primary-instrument, .btn-primary):focus-visible {
+  outline: none;
+  box-shadow: var(--ring-strong);
+}
+:is(.btn-primary-instrument, .btn-primary):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -1894,20 +1862,27 @@ textarea,
   font-family: inherit;
   white-space: nowrap; /* N2 前置修复：flex 挤压下 CJK 钮文案不折行 */
   border-radius: var(--radius-sm);
-  background: transparent;
-  border: 1px solid var(--line);
+  background: var(--control-surface);
+  border: 1px solid var(--line-faint);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  box-shadow: var(--control-shadow);
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
 }
 .btn-ghost:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--hover-line);
-  background: var(--state-hover);
+  background: var(--control-surface-hover);
+  box-shadow: var(--control-shadow-hover);
 }
 .btn-ghost:active:not(:disabled) {
   background: var(--state-active);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--text-primary) 8%, transparent);
   transform: scale(0.98);
+}
+.btn-ghost:focus-visible {
+  outline: none;
+  box-shadow: var(--control-shadow), var(--ring-strong);
 }
 .btn-ghost:disabled {
   opacity: 0.5;
@@ -1998,15 +1973,16 @@ textarea,
 .field {
   width: 100%;
   min-height: var(--control-h-md);
-  padding: 6px var(--control-px);
-  font-size: var(--text-sm);
+  padding: 7px var(--control-px);
+  font-size: var(--text-base);
   font-family: inherit;
+  line-height: var(--lh-compact);
   color: var(--text-primary);
   background: var(--field-bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
   box-shadow: var(--well-inset);
-  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .field:hover:not(:disabled) {
   border-color: var(--hover-line);
@@ -2024,6 +2000,50 @@ textarea.field {
   line-height: var(--lh-normal);
   resize: vertical;
 }
+
+/* ---- §3.4 设置功能卡：页面标题 → 功能卡 → 卡内字段 → 辅助说明。
+   统一设置弹窗/抽屉的容器层级，不再仅靠 hairline 与连续文字分区。 */
+.settings-card {
+  padding: var(--space-4);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--depth-1), var(--hl-top);
+  transform-style: preserve-3d;
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+.settings-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.settings-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--accent-500) 14%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-500) 8%, transparent);
+  color: var(--accent-500);
+}
+.settings-card-copy { flex: 1; min-width: 0; }
+.settings-card-title {
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: var(--lh-compact);
+}
+.settings-card-description {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--lh-compact);
+}
+.settings-card-body { display: grid; gap: 14px; margin-top: 14px; }
 
 /* ---- §3.5 菜单族（06 §3.5：壳=elev-2+radius-md+padding4；项=h-28/px8/radius-sm） ----
    入场=mount 播放的 animation（motion-low 毯式自动归零）；壳底色=canvas */
@@ -2061,6 +2081,9 @@ textarea.field {
   background: var(--state-hover);
   color: var(--text-primary);
 }
+.menu-item:active:not(:disabled) {
+  background: var(--state-active);
+}
 .menu-item:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -2091,4 +2114,17 @@ textarea.field {
   font-family: inherit;
   font-size: var(--text-xs);
   color: var(--text-muted);
+}
+
+/* Studio 折叠壳：跨组件状态放在全局层，确保侧栏收起时书籍语境同步退出。 */
+.app-shell:has(.source-list-collapsed) .topbar-book,
+.app-shell:has(.source-list-collapsed) .brand {
+  display: none;
+}
+.app-shell:has(.source-list-collapsed) .topbar-left {
+  margin-inline: auto;
+}
+.app-shell:has(.source-list-collapsed) .topbar-right {
+  flex-direction: column;
+  padding-inline: var(--space-2);
 }

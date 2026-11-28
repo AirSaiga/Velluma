@@ -81,12 +81,15 @@ function runAction(id: number, action: ToastAction) {
           <div class="flex items-center gap-2">
             <button
               v-if="toast.action"
+              type="button"
               class="toast-action"
               @click="runAction(toast.id, toast.action)"
             >{{ toast.action.label }}</button>
             <button
+              type="button"
               class="toast-close"
               title="关闭"
+              aria-label="关闭通知"
               @click="removeToast(toast.id)"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
@@ -100,6 +103,7 @@ function runAction(id: number, action: ToastAction) {
           <button
             v-for="a in toast.actions"
             :key="a.label"
+            type="button"
             class="toast-chip"
             @click="runAction(toast.id, a)"
           >{{ a.label }}</button>
@@ -113,17 +117,23 @@ function runAction(id: number, action: ToastAction) {
 /* toast 必须永远最上（--z-toast=120，00 期 §3.1） */
 .toast-region {
   z-index: var(--z-toast);
+  pointer-events: none;
+}
+.toast-card {
+  pointer-events: auto;
 }
 
 /* P1 §8.6：float 表面 + 毛玻璃 + elev-3（暗档自动 chroma 影+顶部内高光），
    左侧 3px 语义色条 = 本型唯一强信号（弃整块实底） */
 .toast-card {
-  min-width: 200px;
-  max-width: 400px;
-  padding: 12px 16px;
+  min-width: 240px;
+  max-width: 420px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--surface-float);
-  backdrop-filter: blur(8px);
+  background: var(--surface-veil);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid var(--line-faint);
   border-left: 3px solid var(--toast-bar);
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -131,7 +141,7 @@ function runAction(id: number, action: ToastAction) {
 .toast-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
 .toast-icon {
   flex-shrink: 0;
@@ -147,23 +157,36 @@ function runAction(id: number, action: ToastAction) {
 }
 .toast-action {
   flex-shrink: 0;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--toast-bar) 22%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--toast-bar) 8%, transparent);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--toast-bar);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .toast-action:hover {
-  filter: brightness(1.15);
+  background: color-mix(in srgb, var(--toast-bar) 15%, transparent);
+  border-color: color-mix(in srgb, var(--toast-bar) 38%, transparent);
 }
 .toast-close {
   flex-shrink: 0;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--text-muted);
-  transition: color var(--dur-1) var(--ease-out);
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .toast-close:hover {
   color: var(--text-primary);
+  background: var(--state-hover);
 }
 /* 多动作 chip：语义色浅底（color-mix，新透明度唯一通道） */
 .toast-chip {
@@ -179,19 +202,25 @@ function runAction(id: number, action: ToastAction) {
   background: color-mix(in srgb, var(--toast-bar) 24%, transparent);
 }
 
-/* P1 §8.6：入场上浮淡入 8px→0（dur-3 ease-out），退场 dur-2 ease-in */
+/* M1（09-macos §4.1）：右上水平进入/退出 200ms 进/160ms 出，translateX 合成属性；
+   leave 期 position:absolute 让出布局流，其余卡片经 .toast-move 平滑补位不跳动 */
 .toast-enter-active {
-  transition: opacity var(--dur-3) var(--ease-out), transform var(--dur-3) var(--ease-out);
+  transition: opacity var(--dur-modal) var(--ease-out), transform var(--dur-modal) var(--ease-out);
 }
 .toast-leave-active {
-  transition: opacity var(--dur-2) var(--ease-in), transform var(--dur-2) var(--ease-in);
+  position: absolute;
+  right: 0;
+  transition: opacity 160ms var(--ease-in), transform 160ms var(--ease-in);
+}
+.toast-move {
+  transition: transform var(--dur-2) var(--ease-out);
 }
 .toast-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateX(12px);
 }
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateX(12px);
 }
 </style>

@@ -21,13 +21,28 @@ const routes: RouteRecordRaw[] = [
     path: '/library',
     name: 'library',
     component: () => import('../features/library/containers/LibraryView.vue'),
-    meta: { title: '书架', rail: true, railKey: 'library' },
+    meta: { title: '案头', rail: true, railKey: 'library' },
   },
   {
     path: '/workspace/:bookId/:chapterId?',
     name: 'workspace',
     component: () => import('../features/workspace/containers/WorkspaceView.vue'),
     meta: { title: '写作台', rail: true, railKey: 'workspace' },
+  },
+  {
+    // 故事画布（设计稿 21）：写作工作区的第二种工作形态——同一 railKey（写作），
+    // /workspace 深链与稿纸行为不变；画布走独立编辑器栈，不在同一组件挂两套全局状态。
+    path: '/canvas/:bookId/:chapterId?',
+    name: 'canvas',
+    component: () => import('../features/story-graph/containers/StoryCanvasView.vue'),
+    meta: { title: '故事画布', rail: true, railKey: 'workspace' },
+  },
+  {
+    // 唯一新建入口：短篇 / 长篇 + 书名（可空）+ 一个念头 → 一书一章一图 → 故事画布
+    path: '/story-create',
+    name: 'story-create',
+    component: () => import('../features/story-graph/containers/StoryCreateView.vue'),
+    meta: { title: '新建作品' },
   },
   {
     path: '/outline/:bookId',
@@ -74,7 +89,7 @@ const routes: RouteRecordRaw[] = [
     path: '/insights/:bookId',
     name: 'insights',
     component: () => import('../features/insights/containers/InsightsView.vue'),
-    meta: { title: '数据', rail: true, railKey: 'insights' },
+    meta: { title: '审读', rail: true, railKey: 'insights' },
   },
   // 兼容旧入口：无 bookId 的 workspace 重定向到书架
   {

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 数据视图（V3.1 F5 实现，规格 §3 + §8）。
+ * 审读页（V3.1 F5 实现，规格 §3 + §8；M5 改版为「导航＋中央详情」）。
  *
  * 三个面板：
  * - 成本（按章/按阶段 token，costReportApi）
  * - 质量（最近章节的质量报告，qualityReportApi）
- * - 降级事件流（从成本报告的 degraded_count 与质量报告的 degraded 提取）
+ * - 用量（generation_runs 聚合观测面，usageApi）
  *
  * 时间范围筛选：F5 简化为"最近 N 章"。
  */
@@ -247,62 +247,61 @@ async function rerunQuality(chapterId: string) {
   <div class="insights-view">
     <header class="insights-header">
       <div class="header-left">
-        <button class="icon-btn icon-btn-instrument" @click="backToLibrary" title="返回书架">
+        <button class="icon-btn icon-btn-instrument" @click="backToLibrary" title="返回案头" aria-label="返回案头">
           <Icon name="arrow-left" :size="16" />
         </button>
         <div>
-          <h1 class="page-title">数据</h1>
+          <h1 class="page-title">审读</h1>
           <p class="page-subtitle">{{ store.currentBook.value?.title || '' }} · 最近 {{ costReports.length }} 章</p>
         </div>
       </div>
-      <button class="btn-secondary" @click="loadAll" :disabled="loading">
+      <button class="btn-secondary btn-ghost" @click="loadAll" :disabled="loading">
         <Icon name="arrow-path" :size="14" :class="{ spin: loading }" />
         <span>刷新</span>
       </button>
     </header>
 
-    <!-- 汇总卡片 -->
-    <section class="summary-cards">
-      <div class="summary-card">
-        <span class="summary-num">{{ formatTokens(totalTokens) }}</span>
-        <span class="summary-label">累计用量</span>
+    <!-- Studio 报告工作区：摘要条 + 顶部面板切换（全宽，无侧栏） -->
+    <div class="report-shell">
+      <div class="report-top">
+        <p class="summary-line">
+          近 {{ costReports.length }} 章 · <span class="tnum">{{ formatTokens(totalTokens) }}</span> token · <span class="tnum">{{ totalCost }}</span> 次调用
+        </p>
+        <nav class="panel-tabs" aria-label="审读面板">
+          <button
+            v-for="p in [
+              { k: 'cost', l: '成本' },
+              { k: 'quality', l: '质量' },
+              { k: 'usage', l: '用量' },
+            ]"
+            :key="p.k"
+            class="panel-tab"
+            :class="{ selected: activePanel === p.k }"
+            :aria-current="activePanel === p.k ? 'true' : undefined"
+            @click="activePanel = p.k as PanelKey"
+          >{{ p.l }}</button>
+        </nav>
       </div>
-      <div class="summary-card">
-        <span class="summary-num">{{ totalCost }}</span>
-        <span class="summary-label">累计调用</span>
-      </div>
-    </section>
 
-    <!-- 面板切换 -->
-    <div class="panel-tabs">
-        <button
-        v-for="p in [
-          { k: 'cost', l: '成本' },
-          { k: 'quality', l: '质量' },
-          { k: 'usage', l: '用量' },
-        ]"
-        :key="p.k"
-        class="panel-tab"
-        :class="{ active: activePanel === p.k }"
-        @click="activePanel = p.k as PanelKey"
-      >{{ p.l }}</button>
-    </div>
+      <div class="report-workspace">
+        <div v-if="loading" class="loading">加载中…</div>
+        <div v-else-if="error" class="error">{{ error }}</div>
 
-    <div v-if="loading" class="loading">加载中…</div>
-    <div v-else-if="error" class="error">{{ error }}</div>
-
-    <!-- 成本面板 -->
-    <section v-else-if="activePanel === 'cost'" class="data-panel">
+    <!-- 成本面板：全宽报告表（表头 + 逐章行） -->
+    <section v-else-if="activePanel === 'cost'" :key="'cost'" class="data-panel panel-fade" aria-label="成本报告">
       <div v-if="costReports.every((r) => !r.report)" class="empty">
         <p>暂无用量数据。生成章节后，AI 的消耗会在此汇总。</p>
       </div>
-      <div v-else class="chapter-cost-list">
-        <article v-for="cr in costReports.filter((r) => r.report)" :key="cr.chapterId" class="cost-item card-well">
-          <header class="cost-header">
-            <span class="cost-chapter">第 {{ cr.chapterNumber }} 章</span>
-            <span class="cost-total tnum">{{ formatTokens(cr.report?.totals?.total_tokens || 0) }} token</span>
-          </header>
-          <div class="stage-bars">
+      <div v-else class="report-table">
+        <div class="report-thead report-thead--cost" aria-hidden="true">
+          <span class="col-chapter">章</span>
+          <span class="col-tokens">token</span>
+          <span class="col-stages">阶段构成</span>
+        </div>
+        <div v-for="cr in costReports.filter((r) => r.report)" :key="cr.chapterId" class="report-row cost-item">
+          <span class="col-chapter cost-chapter">第 {{ cr.chapterNumber }} 章</span>
+          <span class="col-tokens cost-total tnum">{{ formatTokens(cr.report?.totals?.total_tokens || 0) }}</span>
+          <div class="col-stages stage-bars">
             <div
               v-for="stage in cr.report?.stages || []"
               :key="stage.stage"
@@ -313,66 +312,74 @@ async function rerunQuality(chapterId: string) {
               <span class="stage-calls">{{ stage.calls }}×</span>
             </div>
           </div>
-        </article>
+        </div>
       </div>
     </section>
 
-    <!-- 质量面板 -->
-    <section v-else-if="activePanel === 'quality'" class="data-panel">
+    <!-- 质量面板：全宽报告表（章 / 结论 / 指标 / 发现与操作） -->
+    <section v-else-if="activePanel === 'quality'" :key="'quality'" class="data-panel panel-fade" aria-label="质量报告">
       <div v-if="qualityReports.length === 0" class="empty">
         <p>暂无章节数据。</p>
       </div>
-      <div v-else class="chapter-quality-list">
-        <article v-for="qr in qualityReports" :key="qr.chapterId" class="quality-item">
-          <header class="quality-header">
-            <span class="quality-chapter">第 {{ qr.chapterNumber }} 章</span>
-            <div class="quality-actions">
-              <span v-if="qr.report?.verdict" class="quality-verdict" :class="qr.report?.verdict">{{ qr.report?.verdict }}</span>
-              <button
-                class="rerun-btn btn-ghost btn-ghost--xs"
-                :disabled="rerunningIds.has(qr.chapterId)"
-                :title="qr.report ? '基于当前正文重新做一遍质量检查' : '本章尚无质量报告，点击做首次检查'"
-                @click="rerunQuality(qr.chapterId)"
-              >
-                <Icon name="arrow-path" :size="12" :class="{ spin: rerunningIds.has(qr.chapterId) }" />
-                <span>{{ rerunningIds.has(qr.chapterId) ? '检查中…' : qr.report ? '重新检查' : '立即检查' }}</span>
-              </button>
-            </div>
-          </header>
-          <template v-if="qr.report">
-            <div v-if="qr.report?.metrics" class="quality-metrics">
-              <div v-for="(v, k) in (qr.report.metrics as Record<string, any>)" :key="k" class="metric-pair">
-                <span class="metric-key">{{ k }}</span>
-                <span class="metric-val">{{ typeof v === 'number' ? v.toFixed(2) : v }}</span>
+      <div v-else class="report-table">
+        <div class="report-thead report-thead--quality" aria-hidden="true">
+          <span class="col-chapter">章</span>
+          <span class="col-verdict">结论</span>
+          <span class="col-q-body">指标与发现</span>
+          <span class="col-q-actions">操作</span>
+        </div>
+        <article v-for="qr in qualityReports" :key="qr.chapterId" class="report-row quality-item">
+          <span class="col-chapter quality-chapter">第 {{ qr.chapterNumber }} 章</span>
+          <span class="col-verdict">
+            <span v-if="qr.report?.verdict" class="quality-verdict" :class="qr.report?.verdict">{{ qr.report?.verdict }}</span>
+            <span v-else class="quality-verdict unaudited">未检</span>
+          </span>
+          <div class="col-q-body">
+            <template v-if="qr.report">
+              <div v-if="qr.report?.metrics" class="quality-metrics">
+                <div v-for="(v, k) in (qr.report.metrics as Record<string, any>)" :key="k" class="metric-pair">
+                  <span class="metric-key">{{ k }}</span>
+                  <span class="metric-val">{{ typeof v === 'number' ? v.toFixed(2) : v }}</span>
+                </div>
               </div>
-            </div>
-            <p v-if="qr.report?.findings?.length" class="findings-count">
-              {{ qr.report.findings.length }} 条审校发现
-            </p>
-            <!-- 抓虫回流（补全批）：陈词命中 → 文风收件箱候选（过目才生效） -->
+              <p v-if="qr.report?.findings?.length" class="findings-count">
+                {{ qr.report.findings.length }} 条审校发现
+              </p>
+              <p v-else class="no-report">无发现</p>
+              <!-- 抓虫回流（补全批）：陈词命中 → 文风收件箱候选（过目才生效） -->
+              <button
+                v-if="qr.report?.findings?.some((f: FindingItem) => f.category === 'style' && f.detail?.includes('禁词/AI 腔命中'))"
+                class="collect-btn"
+                @click="collectClicheCandidates(qr)"
+              >＋ 收入负面清单（候选）</button>
+            </template>
+            <p v-else class="no-report">尚无质量报告。</p>
+          </div>
+          <div class="col-q-actions">
             <button
-              v-if="qr.report?.findings?.some((f: FindingItem) => f.category === 'style' && f.detail?.includes('禁词/AI 腔命中'))"
-              class="collect-btn"
-              @click="collectClicheCandidates(qr)"
-            >＋ 收入负面清单（候选）</button>
-          </template>
-          <p v-else class="no-report">尚无质量报告。</p>
+              class="rerun-btn btn-ghost btn-ghost--xs"
+              :disabled="rerunningIds.has(qr.chapterId)"
+              :title="qr.report ? '基于当前正文重新做一遍质量检查' : '本章尚无质量报告，点击做首次检查'"
+              @click="rerunQuality(qr.chapterId)"
+            >
+              <Icon name="arrow-path" :size="12" :class="{ spin: rerunningIds.has(qr.chapterId) }" />
+              <span>{{ rerunningIds.has(qr.chapterId) ? '检查中…' : qr.report ? '重新检查' : '立即检查' }}</span>
+            </button>
+          </div>
         </article>
       </div>
     </section>
 
-    <!-- 用量面板（B3 · generation_runs 聚合观测面；05 瘦身：协作镜像已拆） -->
-    <section v-else-if="activePanel === 'usage'" class="data-panel">
-      <div v-if="usageHasData" class="usage-cards">
-        <article class="cost-item card-well">
-          <header class="cost-header">
-            <span class="cost-chapter">AI 消耗</span>
-            <span class="cost-header-right">
-              <span class="cost-total tnum">
-                {{ formatTokens(bookUsage?.totals?.total_tokens || 0) }} token · {{ bookUsage?.totals?.calls || 0 }} 次调用<template v-if="(bookUsage?.totals?.cost || 0) > 0"> · {{ formatCost(bookUsage?.totals?.cost || 0) }}</template>
-              </span>
-              <button class="price-btn" title="按各厂商公布页填写模型价格（元/百万 token），金额立即生效" @click="showPriceModal = true">价格</button>
+    <!-- 用量面板（B3 · generation_runs 聚合观测面；全宽工作区：汇总头 + 台账表 + 趋势） -->
+    <section v-else-if="activePanel === 'usage'" :key="'usage'" class="data-panel panel-fade" aria-label="用量报告">
+      <div v-if="usageHasData" class="usage-workspace">
+        <div class="usage-block">
+          <header class="usage-block-head">
+            <h2 class="usage-block-title">AI 消耗 · 本书</h2>
+            <span class="usage-block-total tnum">
+              {{ formatTokens(bookUsage?.totals?.total_tokens || 0) }} token · {{ bookUsage?.totals?.calls || 0 }} 次调用<template v-if="(bookUsage?.totals?.cost || 0) > 0"> · {{ formatCost(bookUsage?.totals?.cost || 0) }}</template>
             </span>
+            <button class="price-btn" title="按各厂商公布页填写模型价格（元/百万 token），金额立即生效" @click="showPriceModal = true">价格</button>
           </header>
           <div class="usage-cells">
             <div class="usage-cell">
@@ -388,35 +395,40 @@ async function rerunQuality(chapterId: string) {
               <span class="usage-cap">最近一章 token</span>
             </div>
           </div>
-          <div class="usage-lane-list">
-            <section v-for="g in usageLaneGroups" :key="g.lane" class="usage-lane">
-              <header class="usage-lane-head">
+          <!-- 台账表：环节 / 占比条 / 调用与 token（表头 + 分组行） -->
+          <div class="report-table usage-table">
+            <div class="report-thead report-thead--usage" aria-hidden="true">
+              <span class="col-stage">环节</span>
+              <span class="col-bar">占比</span>
+              <span class="col-val">调用 · token</span>
+            </div>
+            <template v-for="g in usageLaneGroups" :key="g.lane">
+              <div class="usage-lane-head">
                 <span class="usage-lane-name">{{ g.label }}</span>
                 <span class="usage-lane-total">
                   {{ formatTokens(g.totalTokens) }} token · {{ g.share }}%<template v-if="g.cost > 0"> · {{ formatCost(g.cost) }}</template>
                 </span>
-              </header>
-              <div class="usage-stage-list">
-                <div
-                  v-for="s in g.rows"
-                  :key="s.stage"
-                  class="usage-stage-row"
-                  :title="`${s.label}（${s.stage}）：${s.calls} 次 · ${formatTokens(s.total_tokens)} token`"
-                >
-                  <span class="usage-stage-label">{{ s.label }}</span>
-                  <span class="usage-bar-track"><span class="usage-bar" :style="{ width: stageBarPercent(s.total_tokens, g.rowMax) }" /></span>
-                  <span class="usage-stage-val">{{ s.calls }}× · {{ formatTokens(s.total_tokens) }}</span>
-                </div>
               </div>
-            </section>
+              <div
+                v-for="s in g.rows"
+                :key="s.stage"
+                class="report-row usage-stage-row"
+                :title="`${s.label}（${s.stage}）：${s.calls} 次 · ${formatTokens(s.total_tokens)} token`"
+              >
+                <span class="col-stage usage-stage-label">{{ s.label }}</span>
+                <span class="col-bar usage-bar-track"><span class="usage-bar" :style="{ width: stageBarPercent(s.total_tokens, g.rowMax) }" /></span>
+                <span class="col-val usage-stage-val">{{ s.calls }}× · {{ formatTokens(s.total_tokens) }}</span>
+              </div>
+            </template>
           </div>
-          <!-- 未计价提示（不冒充零成本）：哪些模型没配价，一键去补 -->
+          <!-- 未计价提示（不冒充零成本）：模型清单与块头「价格」入口 -->
           <p v-if="usageUnpriced > 0" class="usage-unpriced">
             另有 {{ formatTokens(usageUnpriced) }} token 未计价（
             {{ (bookUsage?.by_model || []).filter((m) => !m.priced && m.total_tokens > 0).map((m) => m.model).join('、') || '部分模型' }}
-            未配价格）——<button class="usage-unpriced-btn" @click="showPriceModal = true">去补价格</button>
+            未配价格），可点上方「价格」补齐。
           </p>
           <div class="usage-card-footer">
+            <span class="usage-test-label">测试操作</span>
             <button
               class="usage-clear-btn btn-ghost btn-ghost--xs"
               :disabled="clearingUsage || chapterUsageEmpty"
@@ -429,11 +441,11 @@ async function rerunQuality(chapterId: string) {
               <span>{{ clearingUsage ? '清空中…' : `清空第 ${usageChapterNumber ?? '?'} 章用量` }}</span>
             </button>
           </div>
-        </article>
-        <article class="cost-item card-well">
-          <header class="cost-header">
-            <span class="cost-chapter">按日趋势</span>
-            <span class="cost-total tnum">近 {{ usageTrend.bars.length }} 天 · 峰值 {{ formatTokens(usageTrend.maxTotal) }} token/日</span>
+        </div>
+        <div class="usage-block">
+          <header class="usage-block-head">
+            <h2 class="usage-block-title">按日趋势</h2>
+            <span class="usage-block-total tnum">近 {{ usageTrend.bars.length }} 天 · 峰值 {{ formatTokens(usageTrend.maxTotal) }} token/日</span>
           </header>
           <svg
             :viewBox="`0 0 ${usageTrend.width} ${usageTrend.height}`"
@@ -449,7 +461,7 @@ async function rerunQuality(chapterId: string) {
             <rect
               v-for="b in usageTrend.bars"
               :key="b.date"
-              :x="b.x" :y="b.y" :width="b.w" :height="b.h"
+              :x="b.x" :y="b.y" :width="b.w" :height="b.h" rx="1"
               class="usage-trend-bar"
             >
               <title>{{ b.date }}：{{ b.calls }} 次 · {{ b.totalTokens }} token</title>
@@ -459,12 +471,14 @@ async function rerunQuality(chapterId: string) {
             <span>{{ usageTrend.firstLabel }}</span>
             <span>{{ usageTrend.lastLabel }}</span>
           </div>
-        </article>
+        </div>
       </div>
-      <p v-else class="usage-empty">
-        AI 消耗：暂无记录。用 AI 辅助写作（写作中感知、Space 续写、沉淀与完稿体检、系统自己去读）后，这里会照出每章与每日的用量。
-      </p>
+      <div v-else class="empty usage-empty">
+        <p>AI 消耗：暂无记录。用 AI 辅助写作（写作中感知、Space 续写、沉淀与完稿体检、系统自己去读）后，这里会照出每章与每日的用量。</p>
+      </div>
     </section>
+      </div>
+    </div>
 
     <!-- 模型价目表编辑（成本核算 2026-09-11） -->
     <PriceSettingsModal
@@ -477,39 +491,47 @@ async function rerunQuality(chapterId: string) {
 </template>
 
 <style scoped>
+/* ============================================================
+ * Studio 审读报告壳：环境光桌面 + 分段切换 + 近实色报告工作区。
+ * 保留表格扫描效率，以弱边、圆角和柔影建立层级；颜色全走 token。
+ * ============================================================ */
 .insights-view {
   height: 100%;
   overflow-y: auto;
-  background: var(--surface-desk); /* 06-modern §2.1：页面根=桌面 */
-  padding: var(--space-8) var(--space-10);
+  background: var(--surface-desk);
+  padding: var(--space-6) var(--space-8);
 }
 
 .insights-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.25rem;
+  align-items: flex-end;
+  max-width: 88rem;
+  margin: 0 auto var(--space-4);
+  padding-bottom: var(--space-2);
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.75rem;
 }
 
 .page-title {
   font-family: var(--font-heading);
-  font-size: var(--text-2xl);
-  letter-spacing: 0.08em;
+  font-size: var(--text-xl);
   font-weight: 600;
   color: var(--text-primary);
   margin: 0;
+  line-height: 1.2;
 }
 
 .page-subtitle {
   font-size: 0.75rem;
   color: var(--text-muted);
-  margin: 0.125rem 0 0;
+  margin: 0.375rem 0 0;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .icon-btn {
@@ -526,23 +548,6 @@ async function rerunQuality(chapterId: string) {
   background: var(--state-hover);
 }
 
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-secondary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 .spin {
   animation: spin 1.2s linear infinite;
 }
@@ -550,138 +555,179 @@ async function rerunQuality(chapterId: string) {
   to { transform: rotate(360deg); }
 }
 
-/* 汇总卡片 */
-.summary-cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-}
-
-.summary-card {
-  background: var(--bg-canvas);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
-  padding: 0.875rem 1rem;
+/* ---- 顶部：摘要条 + 面板切换（全宽，同一行/可换行） ---- */
+.report-shell {
+  max-width: 88rem;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: var(--space-3);
 }
-
-.summary-num {
-  font-family: var(--font-heading);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: var(--accent-500);
-  line-height: 1;
+.report-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
 }
-
-.summary-label {
+.summary-line {
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.summary-line .tnum {
+  color: var(--text-secondary);
 }
 
-/* 面板 tabs */
-/* N2 §3.6：页签体系——h-32/px12，选中=主色 600 + 2px accent 下划条（scaleX 滑动 dur-2） */
+/* 分段式面板切换：凹槽轨道 + 近实色选中 thumb */
 .panel-tabs {
-  display: flex;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--line-faint);
-  margin-bottom: 1rem;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-well);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-md);
+  box-shadow: var(--well-inset);
 }
-
 .panel-tab {
-  position: relative;
-  min-height: var(--control-h-md);
-  padding: 0 12px;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--space-4);
   font-size: var(--text-sm);
+  letter-spacing: 0.04em;
   background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color var(--dur-2) var(--ease-out);
-}
-.panel-tab::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--accent-500);
-  transform: scaleX(0);
-  transition: transform var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 .panel-tab:hover {
   color: var(--text-primary);
+  background: var(--state-hover);
 }
-.panel-tab.active {
-  color: var(--text-primary);
+.panel-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-soft);
+}
+.panel-tab.selected {
+  color: var(--accent-600, var(--accent-500));
   font-weight: 600;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-sm);
 }
-.panel-tab.active::after {
-  transform: scaleX(1);
+
+/* ---- 全宽报告工作区：近实色阅读面 + 弱边柔影 ---- */
+.report-workspace {
+  min-height: 20rem;
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 面板切换 120–180ms 淡入（只动 opacity，减少动效） */
+.panel-fade {
+  animation: panelFade 150ms ease-out;
+}
+@keyframes panelFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-fade { animation: none; }
+  .spin { animation: none; }
 }
 
 .loading,
 .error,
 .empty {
-  padding: 2rem;
+  padding: 3rem 2rem;
   text-align: center;
   color: var(--text-muted);
   font-size: 0.875rem;
+  letter-spacing: 0.02em;
 }
 
-/* 成本列表 */
-.chapter-cost-list,
-.chapter-quality-list,
-.degraded-list {
+/* 空态统一：轻量凹槽，不再用虚线框制造噪音 */
+.empty {
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  background: var(--surface-well);
+}
+.empty p { margin: 0; }
+
+/* ---- 报告表：表头行 + 数据行同构网格（细线分行，无斑马底） ---- */
+.report-table {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  min-width: 0;
 }
-
-/* N3 §3.7 统一：四张成本/用量/collab 卡收编 .card-well 凹槽档——cost-item 从共享规则拆出
-   （质量/降级卡保留原样），N2 的 usage-cards 特例随之下线 */
-.quality-item,
-.degraded-item {
-  background: var(--bg-canvas);
-  border: 1px solid var(--line-faint);
+.report-thead {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--line-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--text-muted);
+}
+.report-row {
+  display: grid;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
-  padding: 0.75rem 0.875rem;
+  min-width: 0;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.report-row:hover {
+  background: color-mix(in srgb, var(--accent-400) 4%, transparent);
+}
+.report-row:last-child {
+  border-bottom: none;
 }
 
-.cost-item {
-  /* 挂点：皮肤由 .card-well 提供（4 处模板已挂类） */
+/* 成本表列（表头与数据行同构） */
+.report-thead--cost,
+.report-table:not(.usage-table) .cost-item {
+  grid-template-columns: 6rem 6rem minmax(0, 1fr);
 }
+.col-stages { min-width: 0; }
 
-.cost-header,
-.quality-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.5rem;
+/* 质量表列 */
+.report-thead--quality,
+.report-table .quality-item {
+  grid-template-columns: 6rem 7rem minmax(0, 1fr) auto;
+}
+.col-q-body { min-width: 0; }
+.col-q-actions { justify-self: end; }
+
+/* 用量表列 */
+.report-thead--usage,
+.usage-table .report-row {
+  grid-template-columns: minmax(6rem, 9rem) minmax(2rem, 1fr) auto;
 }
 
 .cost-chapter,
 .quality-chapter {
-  font-size: 0.8125rem;
+  font-family: var(--font-heading);
+  font-size: 0.875rem;
   font-weight: 600;
+  letter-spacing: 0.03em;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .cost-total {
   font-size: 0.75rem;
-  color: var(--accent-500);
+  color: var(--accent-600, var(--accent-500));
   font-variant-numeric: tabular-nums;
   font-weight: 500;
-}
-
-.cost-header-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .price-btn {
@@ -700,30 +746,22 @@ async function rerunQuality(chapterId: string) {
 }
 
 .usage-unpriced {
-  margin: 0.5rem 0 0;
+  margin: 0.75rem 0 0;
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-muted);
-}
-
-.usage-unpriced-btn {
-  padding: 0;
-  font-size: var(--text-xs);
-  color: var(--accent-500);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
-
-.usage-unpriced-btn:hover {
-  text-decoration: underline;
+  overflow-wrap: anywhere; /* 长模型名列表不撑破容器 */
 }
 
 .usage-card-footer {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 0.625rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.875rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--line-faint);
 }
+.usage-test-label { color: var(--text-muted); font-size: var(--text-xs); }
 
 .usage-clear-btn {
   display: inline-flex;
@@ -751,6 +789,7 @@ async function rerunQuality(chapterId: string) {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
+  min-width: 0;
 }
 
 .stage-bar {
@@ -758,8 +797,9 @@ async function rerunQuality(chapterId: string) {
   align-items: center;
   gap: 0.25rem;
   padding: 0.1875rem 0.4375rem;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-xs);
+  background: var(--surface-well);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-pill);
   font-size: var(--text-xs);
 }
 
@@ -772,35 +812,66 @@ async function rerunQuality(chapterId: string) {
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== B3 · 用量可见两卡（协作面板内） ===== */
-.usage-cards {
+/* ===== B3 · 用量可见：全宽工作区（汇总块 + 台账表 + 趋势块） ===== */
+.usage-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.usage-block {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
-  margin-bottom: 0.625rem;
+  padding: var(--space-3);
+  background: var(--surface-panel);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
 }
+.usage-block-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line-faint);
+}
+.usage-block-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.usage-block-total {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--accent-600, var(--accent-500));
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.usage-block-head .price-btn { margin-left: 0; }
 
 .usage-cells {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
-  margin-bottom: 0.625rem;
 }
 
 .usage-cell {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  padding: 0.5rem 0.625rem;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
+  padding: 0.625rem 0.75rem;
+  background: var(--surface-well);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-md);
 }
 
 .usage-num {
   font-family: var(--font-heading);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 600;
-  color: var(--accent-500);
+  color: var(--text-primary); /* 墨色大数——accent 只留给合计与图表（克制用色） */
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -808,20 +879,16 @@ async function rerunQuality(chapterId: string) {
 .usage-cap {
   font-size: var(--text-xs);
   color: var(--text-muted);
+  letter-spacing: 0.02em;
 }
 
-.usage-lane-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.625rem;
-}
-
+/* 台账表里的分组头（lane） */
 .usage-lane-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 0.5rem;
-  margin-bottom: 0.25rem;
+  padding: var(--space-2) var(--space-2) 0.25rem;
 }
 
 .usage-lane-name {
@@ -836,31 +903,18 @@ async function rerunQuality(chapterId: string) {
   font-variant-numeric: tabular-nums;
 }
 
-.usage-stage-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.usage-stage-row {
-  display: grid;
-  grid-template-columns: 8.5rem 1fr auto;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--text-xs);
-}
-
 .usage-stage-label {
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--text-xs);
 }
 
 .usage-bar-track {
   display: block;
   height: 0.375rem;
-  background: var(--bg-secondary);
+  background: var(--surface-well);
   border-radius: var(--radius-xs);
   overflow: hidden;
 }
@@ -877,6 +931,7 @@ async function rerunQuality(chapterId: string) {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  font-size: var(--text-xs);
 }
 
 .usage-trend-svg {
@@ -886,7 +941,7 @@ async function rerunQuality(chapterId: string) {
 }
 
 .usage-trend-axis {
-  stroke: var(--border-color);
+  stroke: var(--line);
   stroke-width: 1;
 }
 
@@ -904,27 +959,28 @@ async function rerunQuality(chapterId: string) {
 }
 
 .usage-empty {
-  margin: 0 0 0.625rem;
-  padding: 0.75rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 0.75rem;
   font-size: 0.75rem;
+  line-height: 1.7;
   color: var(--text-muted);
   text-align: center;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-sm);
 }
 
 .quality-verdict {
   font-size: var(--text-xs);
   font-weight: 600;
-  padding: 0.125rem 0.4375rem;
-  border-radius: var(--radius-xs);
-  background: var(--bg-tertiary);
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-well);
+  border: 1px solid var(--line-faint);
   color: var(--text-secondary);
 }
-.quality-verdict.pass { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
-.quality-verdict.pass_with_fixes { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); }
-.quality-verdict.fail { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
-.quality-verdict.unaudited { background: var(--bg-tertiary); color: var(--text-muted); }
+.quality-verdict.pass { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+.quality-verdict.pass_with_fixes { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.quality-verdict.fail { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.quality-verdict.unaudited { background: var(--surface-well); color: var(--text-muted); }
 
 .quality-metrics {
   display: grid;
@@ -937,7 +993,7 @@ async function rerunQuality(chapterId: string) {
   justify-content: space-between;
   font-size: var(--text-xs);
   padding: 0.1875rem 0;
-  border-bottom: 1px dashed var(--border-color);
+  border-bottom: 1px solid var(--line-faint);
 }
 
 .metric-key {
@@ -961,20 +1017,14 @@ async function rerunQuality(chapterId: string) {
   padding: 0.25rem 0.625rem;
   font-size: var(--text-xs);
   color: var(--warn);
-  background: var(--warn-bg);
-  border: none;
-  border-radius: var(--radius-sm);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
 .collect-btn:hover {
   background: var(--warn-bg);
-}
-
-.quality-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .rerun-btn {
@@ -1002,24 +1052,33 @@ async function rerunQuality(chapterId: string) {
   color: var(--text-muted);
 }
 
-.degraded-item {
-  display: flex;
-  gap: 0.625rem;
-  align-items: center;
-  font-size: 0.75rem;
-}
-
-.deg-chapter {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.deg-stage {
-  color: var(--text-secondary);
-  font-family: monospace;
-}
-
-.deg-reason {
-  color: var(--danger);
+/* 窄屏（<720px）：报告表列降级——正文列换行、操作列落底 */
+@media (max-width: 720px) {
+  .report-table .quality-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .report-table .quality-item .col-chapter,
+  .report-table .quality-item .col-verdict {
+    grid-column: 1;
+  }
+  .report-table .quality-item .col-q-body {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .report-table .quality-item .col-q-actions {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+  .report-table:not(.usage-table) .cost-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .report-table:not(.usage-table) .cost-item .col-stages {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .usage-cells {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

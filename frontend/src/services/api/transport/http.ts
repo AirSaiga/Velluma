@@ -56,8 +56,33 @@ export async function requestJson<T = any>(path: string, options: FetchOptions =
       // e?.status === 422 校验劝阻分支）依赖它分流，此前 throw new Error 不带
       // status 导致该判断恒假。message 文本保持不变，防既有消息匹配逻辑
       // （如 /422|锚点/ 正则兜底）受影响。
-      const err = new Error(error.detail || '请求失败') as Error & { status?: number }
+      // 兼容后端统一错误体 detail={code,message}：字符串保持原文；对象优先
+      // message（中文人话）、再 code（机器码）、最后 JSON.stringify，
+      // 避免 '[object Object]'。code 另挂 err.code 供机器分流。
+      const detail = (error as { detail?: unknown })?.detail
+      let messageText: string
+      if (typeof detail === 'string') messageText = detail
+      else if (Array.isArray(detail)) {
+        // FastAPI 422 校验错误体是数组（loc/msg/type 工程结构）：上屏中文人话，
+        // 原始结构不进 UI；code=validation_error 供机器分流
+        messageText = '请求参数不完整或格式不正确，请检查后重试'
+      } else if (detail && typeof detail === 'object') {
+        const d = detail as { message?: unknown; code?: unknown }
+        messageText =
+          typeof d.message === 'string' && d.message
+            ? d.message
+            : typeof d.code === 'string' && d.code
+              ? d.code
+              : JSON.stringify(detail)
+      } else messageText = error.detail || '请求失败'
+      const err = new Error(messageText) as Error & { status?: number; code?: string }
       err.status = response.status
+      if (Array.isArray(detail)) {
+        err.code = 'validation_error'
+      } else if (detail && typeof detail === 'object') {
+        const code = (detail as { code?: unknown }).code
+        if (typeof code === 'string') err.code = code
+      }
       throw err
     }
 

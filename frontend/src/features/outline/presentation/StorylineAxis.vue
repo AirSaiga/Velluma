@@ -163,9 +163,14 @@ function tooltipFor(ch: AxisChapter): string {
           y="0"
           :width="(width - 2 * PAD) / chapters.length"
           :height="height"
+          role="button"
+          tabindex="0"
+          :aria-label="`定位到${tooltipFor(ch)}`"
           @mouseenter="hoverIdx = i"
           @mouseleave="hoverIdx = -1"
           @click="emit('seek', ch.id)"
+          @keydown.enter.prevent="emit('seek', ch.id)"
+          @keydown.space.prevent="emit('seek', ch.id)"
         >
           <title>{{ tooltipFor(ch) }}</title>
         </rect>
@@ -212,30 +217,50 @@ function tooltipFor(ch: AxisChapter): string {
         </circle>
       </g>
     </svg>
-    <p class="axis-legend">弧线 = 伏笔（虚线 = 还没收）· 朱点 = 该章计划揭的真相 · 折线 = 张力（空心点 = 大释放章）</p>
+    <p class="axis-legend">
+      <span class="lg-item"><span class="lg-swatch lg-arc"></span>弧线 = 伏笔</span>
+      <span class="lg-item"><span class="lg-swatch lg-arc dangling"></span>虚线 = 还没收</span>
+      <span class="lg-item"><span class="lg-swatch lg-reveal"></span>朱点 = 该章计划揭的真相</span>
+      <span class="lg-item"><span class="lg-swatch lg-tension"></span>折线 = 张力（空心点 = 大释放章）</span>
+    </p>
   </div>
 </template>
 
 <style scoped>
 .axis-wrap {
-  background: var(--bg-secondary);
+  /* 编辑室纸面：实色卡面 + hairline 线阶 + 接触影；几何/ResizeObserver 不动 */
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--accent-400) 6%, transparent) 0%, transparent 44%),
+    var(--surface-card);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.75rem 0.25rem;
-  margin-bottom: 1rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-1-shadow);
+  padding: 0.75rem 1rem 0.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .axis-svg {
   display: block;
 }
 
+.axis-col-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.axis-col-hit:focus {
+  outline: none;
+}
+
 .axis-col-hl {
   fill: var(--state-hover);
 }
 
-.axis-col-hit {
-  fill: transparent;
-  cursor: pointer;
+.axis-col-hit:focus-visible {
+  fill: var(--state-hover);
+  outline: none;
+  stroke: var(--focus-ring);
+  stroke-width: 1;
 }
 
 .axis-tick {
@@ -295,8 +320,45 @@ function tooltipFor(ch: AxisChapter): string {
 }
 
 .axis-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   font-size: var(--text-xs);
   color: var(--text-muted);
-  margin: 0.125rem 0 0.25rem;
+  letter-spacing: 0.02em;
+  margin: 0.375rem 0 0.25rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--line-faint);
+}
+
+.lg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  white-space: nowrap;
+}
+
+.lg-swatch {
+  flex: none;
+  width: 0.75rem;
+  height: 0;
+  border-top: 2px solid var(--accent-500);
+}
+
+.lg-swatch.dangling {
+  border-top-style: dashed;
+  border-top-color: var(--accent-400);
+}
+
+.lg-reveal {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border: none;
+  border-radius: 50%;
+  background: var(--cinnabar-bright);
+}
+
+.lg-tension {
+  border-top-color: var(--accent-600);
 }
 </style>

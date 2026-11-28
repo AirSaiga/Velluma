@@ -113,7 +113,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
 </script>
 
 <template>
-  <section id="style-sec-fingerprint" class="style-section">
+  <section id="style-sec-fingerprint" class="style-section settings-card">
     <header class="sec-head">
       <h2 class="sec-title">笔迹指标</h2>
       <p class="sec-sub">
@@ -144,7 +144,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
         <div v-if="showAdvanced" class="advanced-body">
           <!-- 按章单独设文风（选一章=只改那一章） -->
           <div v-if="chapters && chapters.length > 0" class="scope-block">
-            <label class="field-label">正在改哪一层的文风（选一章=只改那一章）</label>
+            <label class="field-label">作用范围</label>
             <div class="scope-row">
               <select
                 class="scope-select"
@@ -169,8 +169,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
 
           <div class="advanced-toolbar">
             <p class="advanced-note">
-              画像由「开始提炼」从你的字里生成；上了锁的条目不会被覆盖（保护亲笔描述/特殊文体）。
-              没有手填——画像只信从你的字里提出来的。
+              画像由「开始提炼」从你的字里生成；上锁的条目不会被覆盖。
             </p>
             <span class="advanced-actions">
               <button
@@ -178,7 +177,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
                 title="全部上锁——特殊文体（诗歌/剧本）或亲笔描述的保护"
                 @click="emit('lock-all')"
               >{{ profileKeys.every(pk => lockedKeys?.includes(pk.key)) ? '全部解锁' : '全部锁定' }}</button>
-              <button class="btn-primary" :disabled="isExtracting" @click="emit('extract')">
+              <button class="btn-primary btn-primary-instrument" :disabled="isExtracting" @click="emit('extract')">
                 <Icon name="bolt" :size="12" class="mr-0.5" />
                 {{ isExtracting ? '提炼中…' : '开始提炼' }}
               </button>
@@ -218,7 +217,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
 
 <style scoped>
 .style-section {
-  padding: 1.25rem 0 1.5rem;
+  padding: var(--space-4);
   scroll-margin-top: 4.5rem;
 }
 /* .sec-head/.sec-title 吃 style.css 全局工具类（00 期 §3.1）；
@@ -296,9 +295,9 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
 .advanced-body {
   padding: 0.75rem;
   margin-top: 0.25rem;
-  background: var(--surface-overlay);
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-md);
+  background: var(--surface-well);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
 }
 .scope-block {
   padding-bottom: 0.75rem;
@@ -385,24 +384,7 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
   line-height: 1.6;
   color: var(--text-muted);
 }
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.75rem;
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-}
+/* 皮肤由 .btn-primary-instrument 提供 */
 .profile-field {
   margin-bottom: 0.625rem;
 }
@@ -435,8 +417,8 @@ const sampleCount = computed(() => props.fingerprint?.sample_count ?? 0)
   font-size: 0.75rem;
   line-height: 1.6;
   color: var(--text-primary);
-  background: var(--bg-secondary);
-  border: 1px dashed var(--border-color);
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
 }

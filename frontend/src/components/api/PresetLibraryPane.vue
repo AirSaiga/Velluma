@@ -1,241 +1,143 @@
 <script setup lang="ts">
-/**
- * 预设库分区（ApiSettingsModal 2026-09 UX 重构子件）。
- *
- * 纯展示 + 抛事件，不直接调 API：应用/删除结果由父组件处理（刷新预设池、toast）。
- * 删除二次确认语义同旧版下拉旁删除钮：首点变红进入待确认态 3.5s，复点才真删，
- * armed 态按预设 id 在本组件内管理（旧版按槽位管理——预设库无槽位选择态，此处简化）。
- */
-import { ref } from 'vue'
+/** 连接预设：搜索、按槽应用和删除均为纯展示事件，API 与确认流程由父级统一处理。 */
+import { computed, ref } from 'vue'
 import Icon from '../Icon.vue'
 import type { ModelPresetItem } from '../../services/api'
 import type { ProfileRole } from './ModelSlotPane.vue'
 
 const props = defineProps<{
   presets: ModelPresetItem[]
-  /** 正在应用中的目标槽（任一槽在飞则全部操作钮禁用） */
   applying: ProfileRole | null
+  applyingId?: string | null
+  deletingId?: string | null
 }>()
 
 const emit = defineEmits<{
   apply: [id: string, role: ProfileRole]
   remove: [id: string]
+  create: [role: ProfileRole]
 }>()
 
-const armedId = ref<string | null>(null)
-let armTimer: ReturnType<typeof setTimeout> | undefined
-
-function onDelete(id: string) {
-  if (armedId.value !== id) {
-    armedId.value = id
-    clearTimeout(armTimer)
-    armTimer = setTimeout(() => { armedId.value = null }, 3500)
-    return
-  }
-  armedId.value = null
-  clearTimeout(armTimer)
-  emit('remove', id)
-}
+const keyword = ref('')
+const filteredPresets = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return props.presets
+  return props.presets.filter((preset) =>
+    `${preset.name} ${preset.model} ${preset.base_url}`.toLowerCase().includes(query)
+  )
+})
+const busy = computed(() => props.applying !== null || Boolean(props.deletingId))
 </script>
 
 <template>
-  <div class="preset-pane">
-    <div class="pane-title">预设库</div>
-    <div class="pane-hint">
-      写作/分析两槽共用一个池；「应用」即整卡切换（含 Key），旧配置由服务端自动存档兜底，切换无损。
+  <section class="preset-pane" aria-label="连接预设">
+    <header class="preset-heading">
+      <div>
+        <h3 class="preset-title">连接预设</h3>
+        <p class="preset-hint">把整套模型、地址与 Key 收进预设，写作和分析模型可共用。应用后立即生效。</p>
+      </div>
+      <span class="preset-count">{{ presets.length }} 套</span>
+    </header>
+
+    <div v-if="presets.length" class="preset-toolbar">
+      <label class="search-box">
+        <Icon name="magnifying-glass" :size="15" />
+        <input v-model="keyword" placeholder="搜索名称、模型或服务地址" aria-label="搜索连接预设" @keydown.enter.prevent />
+        <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''"><Icon name="x-mark" :size="13" /></button>
+      </label>
+      <span v-if="keyword" class="filter-count">{{ filteredPresets.length }} 个结果</span>
     </div>
 
-    <div v-for="p in presets" :key="p.id" class="preset-card">
-      <div class="preset-info">
-        <div class="preset-name">
-          <span class="preset-name-text">{{ p.name }}</span>
-          <span v-if="p.source === 'auto'" class="preset-badge">自动存档</span>
+    <div v-if="filteredPresets.length" class="preset-list">
+      <article v-for="preset in filteredPresets" :key="preset.id" class="preset-card">
+        <div class="preset-card-main">
+          <div class="preset-name-row">
+            <h4 class="preset-name">{{ preset.name }}</h4>
+            <span v-if="preset.source === 'auto'" class="preset-badge">自动存档</span>
+          </div>
+          <div class="preset-model">{{ preset.model || '未指定模型' }}</div>
+          <div class="preset-url" :title="preset.base_url || '使用厂商默认端点'">{{ preset.base_url || '使用厂商默认端点' }}</div>
+          <div class="preset-meta">
+            <span :class="{ ready: preset.has_api_key }"><Icon :name="preset.has_api_key ? 'check-circle' : 'x-circle'" :size="12" />{{ preset.has_api_key ? '包含 API Key' : '未保存 API Key' }}</span>
+            <span>{{ preset.enabled ? `深度思考 · ${preset.effort}` : '深度思考关闭' }}</span>
+          </div>
         </div>
-        <div class="preset-sub">{{ p.model || '未命名模型' }} · {{ p.base_url || '默认端点' }}</div>
-      </div>
-      <div class="preset-ops">
-        <button
-          type="button"
-          class="op-btn"
-          :disabled="applying !== null"
-          @click="emit('apply', p.id, 'creative')"
-        >
-          <Icon v-if="applying === 'creative'" name="loader" :size="12" class="spin spin-reduced" />
-          应用到写作
-        </button>
-        <button
-          type="button"
-          class="op-btn"
-          :disabled="applying !== null"
-          @click="emit('apply', p.id, 'reasoning')"
-        >
-          <Icon v-if="applying === 'reasoning'" name="loader" :size="12" class="spin spin-reduced" />
-          应用到分析
-        </button>
-        <button
-          type="button"
-          class="op-btn op-del"
-          :class="{ armed: armedId === p.id }"
-          :disabled="applying !== null"
-          @click="onDelete(p.id)"
-        >{{ armedId === p.id ? '确认删除？' : '删除' }}</button>
-      </div>
+        <div class="preset-actions">
+          <div class="apply-group">
+            <span>应用到</span>
+            <button type="button" class="btn-ghost btn-ghost--sm" :disabled="busy" @click="emit('apply', preset.id, 'creative')">
+              <Icon v-if="applying === 'creative' && applyingId === preset.id" name="loader" :size="13" class="spin spin-reduced" />
+              写作模型
+            </button>
+            <button type="button" class="btn-ghost btn-ghost--sm" :disabled="busy" @click="emit('apply', preset.id, 'reasoning')">
+              <Icon v-if="applying === 'reasoning' && applyingId === preset.id" name="loader" :size="13" class="spin spin-reduced" />
+              分析模型
+            </button>
+          </div>
+          <button type="button" class="delete-action" :disabled="busy" :aria-label="`删除预设 ${preset.name}`" @click="emit('remove', preset.id)">
+            <Icon v-if="deletingId === preset.id" name="loader" :size="13" class="spin spin-reduced" />
+            <Icon v-else name="trash" :size="13" />
+            {{ deletingId === preset.id ? '删除中' : '删除' }}
+          </button>
+        </div>
+      </article>
     </div>
 
-    <div v-if="!presets.length" class="preset-empty">
-      <Icon name="inbox" :size="22" class="preset-empty-icon" />
-      <span>暂无已存配置——在写作/分析模型分区点「存为预设」即可收进这里。</span>
+    <div v-else-if="keyword" class="preset-empty">
+      <Icon name="magnifying-glass" :size="24" />
+      <strong>没有匹配的预设</strong>
+      <span>换一个关键词，或清空搜索查看全部。</span>
+      <button type="button" class="text-action" @click="keyword = ''">清空搜索</button>
     </div>
-  </div>
+    <div v-else class="preset-empty">
+      <Icon name="inbox" :size="26" />
+      <strong>还没有连接预设</strong>
+      <span>在模型服务页调试好一套连接后，点「将当前配置存为预设」即可收进这里。</span>
+      <button type="button" class="btn-ghost btn-ghost--sm" @click="emit('create', 'creative')">去配置写作模型</button>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-.pane-title {
-  font-size: var(--text-md);
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 4px;
-}
-
-.pane-hint {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  color: var(--text-muted);
-  margin-bottom: 12px;
-}
-
-.preset-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
-}
-
-.preset-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.preset-name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
-}
-
-.preset-name-text {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.preset-badge {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-
-.preset-sub {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.preset-ops {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.op-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 9px;
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  color: var(--accent-500);
-  background: transparent;
-  border: 1px solid var(--accent-500);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
-}
-
-.op-btn:hover:not(:disabled) {
-  background: var(--accent-500);
-  color: var(--bg-canvas);
-}
-
-.op-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.op-del {
-  color: var(--text-muted);
-  border-color: var(--line);
-}
-
-.op-del:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text-secondary);
-  border-color: var(--text-muted);
-}
-
-.op-del.armed {
-  color: var(--danger);
-  border-color: var(--danger);
-}
-
-.op-del.armed:hover:not(:disabled) {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--bg-canvas);
-}
-
-.preset-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 28px 12px;
-  font-size: var(--text-xs);
-  line-height: 1.6;
-  color: var(--text-muted);
-  text-align: center;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-md);
-}
-
-.preset-empty-icon {
-  opacity: 0.6;
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
-  }
+.preset-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.preset-title { margin: 0 0 5px; font-size: var(--text-md); font-weight: 650; }
+.preset-hint { max-width: 560px; margin: 0; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.65; }
+.preset-count { flex: none; padding: 4px 9px; border-radius: var(--radius-pill); background: var(--surface-panel); color: var(--text-muted); font-size: var(--text-xs); }
+.preset-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.search-box { display: flex; align-items: center; gap: 7px; flex: 1; min-height: var(--control-h-md); padding: 0 10px; border: 1px solid var(--line-faint); border-radius: var(--radius-sm); background: var(--field-bg); color: var(--text-muted); box-shadow: var(--well-inset); }
+.search-box:focus-within { border-color: var(--accent-500); box-shadow: var(--well-inset), var(--ring-soft); }
+.search-box input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-family: inherit; font-size: var(--text-sm); }
+.search-box button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); cursor: pointer; }
+.search-box button:hover { background: var(--state-hover); color: var(--text-primary); }
+.filter-count { flex: none; color: var(--text-muted); font-size: var(--text-xs); }
+.preset-list { display: grid; gap: 10px; }
+.preset-card { overflow: hidden; border: 1px solid var(--line-faint); border-radius: var(--radius-md); background: var(--surface-card); transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
+.preset-card:hover { border-color: color-mix(in srgb, var(--accent-500) 25%, var(--line)); box-shadow: var(--control-shadow-hover); }
+.preset-card-main { padding: 14px 16px 12px; }
+.preset-name-row { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+.preset-name { overflow: hidden; margin: 0; color: var(--text-primary); font-size: var(--text-sm); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.preset-badge { flex: none; padding: 1px 6px; border: 1px solid var(--line-faint); border-radius: var(--radius-pill); color: var(--text-muted); font-size: var(--text-xs); }
+.preset-model { overflow: hidden; margin-bottom: 3px; color: var(--text-secondary); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.preset-url { overflow: hidden; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.preset-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 9px; color: var(--text-muted); font-size: var(--text-xs); }
+.preset-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.preset-meta .ready { color: var(--ok); }
+.preset-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line-faint); background: var(--surface-panel); }
+.apply-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.apply-group > span { margin-right: 2px; color: var(--text-muted); font-size: var(--text-xs); }
+.delete-action { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font-family: inherit; font-size: var(--text-xs); cursor: pointer; }
+.delete-action:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 7%, transparent); color: var(--danger); }
+.delete-action:focus-visible, .text-action:focus-visible { outline: none; box-shadow: var(--ring-soft); }
+.delete-action:disabled { opacity: .5; cursor: default; }
+.preset-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 44px 24px; border: 1px dashed var(--line); border-radius: var(--radius-md); color: var(--text-muted); text-align: center; font-size: var(--text-xs); line-height: 1.65; }
+.preset-empty strong { color: var(--text-secondary); font-size: var(--text-sm); font-weight: 600; }
+.preset-empty > svg { margin-bottom: 3px; opacity: .65; }
+.preset-empty .btn-ghost { margin-top: 5px; }
+.text-action { padding: 3px 6px; border: 0; background: transparent; color: var(--accent-500); font-family: inherit; font-size: var(--text-xs); cursor: pointer; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@container (max-width: 48rem) {
+  .preset-actions { align-items: flex-start; flex-direction: column; }
+  .delete-action { align-self: flex-end; }
 }
 </style>

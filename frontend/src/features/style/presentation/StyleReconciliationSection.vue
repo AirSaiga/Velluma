@@ -131,7 +131,7 @@ const rangeLabel = computed(() => {
 </script>
 
 <template>
-  <section id="style-sec-recon" class="style-section">
+  <section id="style-sec-recon" class="style-section settings-card">
     <header class="sec-head">
       <h2 class="sec-title">逐章核对</h2>
       <p class="sec-sub">每章的实测和你的基准比一比——量你的字和量章节用的是同一把尺子，数字可以直接互相印证。</p>
@@ -193,7 +193,7 @@ const rangeLabel = computed(() => {
 
 <style scoped>
 .style-section {
-  padding: 1.25rem 0 2rem;
+  padding: var(--space-4);
   scroll-margin-top: 4.5rem;
 }
 /* .sec-head/.sec-title 吃 style.css 全局工具类（00 期 §3.1）；
@@ -218,7 +218,7 @@ const rangeLabel = computed(() => {
 .chart-card {
   padding: 0.625rem 0.75rem 0.375rem;
   margin-bottom: 0.5rem;
-  background: var(--surface-overlay);
+  background: var(--surface-well);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
 }

@@ -53,8 +53,9 @@ function handleAction() {
   width: 64px;
   height: 64px;
   margin-bottom: 16px;
-  border-radius: 16px;
-  background: var(--surface-overlay);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  background: var(--surface-well);
   color: var(--text-muted);
 }
 
@@ -80,13 +81,14 @@ function handleAction() {
   color: var(--accent-500);
   background: transparent;
   border: 1px solid var(--accent-500);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-3) var(--ease-out);
+  /* M5：all→白名单（hover 变底色/文字色/边框色） */
+  transition: background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), border-color var(--dur-3) var(--ease-out);
 }
 
 .empty-action:hover {
   background: var(--accent-500);
-  color: var(--bg-canvas);
+  color: var(--accent-contrast);
 }
 </style>

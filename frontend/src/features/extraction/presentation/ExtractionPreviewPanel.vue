@@ -283,9 +283,9 @@ const roleTypeLabel: Record<string, string> = {
 
     <!-- 底部操作 -->
     <div class="panel-footer">
-      <button class="btn-secondary" @click="emit('cancel')">取消</button>
+      <button class="btn-secondary btn-ghost" @click="emit('cancel')">取消</button>
       <button
-        class="btn-primary"
+        class="btn-primary btn-primary-instrument"
         :disabled="totalChecked === 0"
         @click="handleConfirm"
       >
@@ -332,7 +332,8 @@ const roleTypeLabel: Record<string, string> = {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（active 变底色/文字/边框） */
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
 
 .tab-btn:hover {
@@ -349,7 +350,7 @@ const roleTypeLabel: Record<string, string> = {
   font-size: var(--text-xs);
   background: var(--bg-tertiary);
   padding: 0.0625rem 0.3125rem;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
 }
 
@@ -399,7 +400,8 @@ const roleTypeLabel: Record<string, string> = {
   border-radius: var(--radius-sm);
   margin-bottom: 0.375rem;
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（hover/checked 变底色/边框） */
+  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
 
 .item-card:hover {
@@ -419,11 +421,12 @@ const roleTypeLabel: Record<string, string> = {
   height: 1.125rem;
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-xs);
-  background: var(--bg-canvas);
-  color: var(--bg-canvas);
+  background: var(--field-bg);
+  color: var(--accent-contrast);
   flex-shrink: 0;
   margin-top: 0.0625rem;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：all→白名单（checked 变边框/底色） */
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
 }
 
 .checkbox.checked {
@@ -489,43 +492,5 @@ const roleTypeLabel: Record<string, string> = {
   padding-top: 0.75rem;
   border-top: 1px solid var(--line-faint);
   margin-top: 0.5rem;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
-  border: 1px solid transparent;
-}
-
-.btn-primary {
-  background: var(--accent-500);
-  color: var(--bg-canvas);
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border-color: var(--border-color);
-}
-
-.btn-secondary:hover {
-  background: var(--state-hover);
 }
 </style>

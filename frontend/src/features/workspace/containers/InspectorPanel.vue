@@ -627,7 +627,8 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
             </button>
             <!-- 体检报告流（内部块结构保持原样） -->
             <div v-if="session.finishReport?.value?.report" class="adaptive-report">
-            <div class="section-label">检查报告</div>
+            <div class="report-group">
+              <div class="report-group-title">文字与编辑意见</div>
             <!-- 残句（P1.2：每条可定点修复——修复句过目，采纳才落正文） -->
             <div v-if="session.finishReport.value.report.sentence_defects?.length" class="report-block report-block--warn">
               <div class="report-block-label">没写完的句子（{{ session.finishReport.value.report.sentence_defects.length }}）</div>
@@ -717,6 +718,9 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
                 {{ iss.detail }}
               </div>
             </div>
+            </div>
+            <div class="report-group">
+              <div class="report-group-title">写作与世界状态</div>
             <!-- 记忆倒灌：本章已入向量记忆（供后续章节前情召回）；memory_indexed 在响应顶层，与 candidates_pending 同层 -->
             <div v-if="session.finishReport.value.memory_indexed" class="report-block">
               <div class="report-item">前情记忆新增 {{ session.finishReport.value.memory_indexed }} 段（后面的章节能想起这些细节）</div>
@@ -755,6 +759,7 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
                 <button class="btn-mini-reset btn-mini-reset--primary btn-primary-instrument" title="打开右侧「此刻」页的候选收件箱" @click="requestOpenInbox">去处理</button>
               </div>
             </div>
+            </div>
             <!-- 读者清单（01 下一阶段 M2）：真相层折出的「读者此刻」——只读到这章的
                  读者知道什么/还不知道什么；镜子只呈现，核对我写没写是作者的事 -->
             <div v-if="session.finishReport.value.reader_ledger" class="report-block report-block--reader">
@@ -792,7 +797,8 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
               </div>
               <p class="hint">清单只按你的揭示计划折算——「我以为读者该知道了」的那条，写出来了吗？</p>
             </div>
-            <!-- 体检末尾装填（「本章」分区下线后归位于此）：整章通读完正是收编范例的
+            </div>
+            <!-- 卡片动作 footer：收编范例是章级操作，不混入检查报告正文。整章通读完正是收编范例的
                  文学时序——摘开头至句界入库（幂等：已收编过 409 提示），续写拿亲笔当示范 -->
             <div class="report-harvest">
               <button
@@ -806,11 +812,10 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
               </button>
               <p class="hint">通读完正是收编时：摘入样本库后，续写会用你的亲笔当示范。</p>
             </div>
-            </div>
 
             <!-- 沉淀抽取结果（AI 从正文发现：涌现实体 + 冲突；作者主权：冲突不自动改） -->
-            <section v-if="session.settleResult?.value?.emergent_facts || session.settleResult?.value?.conflicts?.length" class="adaptive-settle">
-            <div class="section-label">AI 从正文发现</div>
+            <section v-if="session.settleResult?.value?.emergent_facts || session.settleResult?.value?.conflicts?.length" class="adaptive-settle report-group">
+            <div class="report-group-title">AI 从正文发现</div>
             <!-- 新面孔 -->
             <div v-if="session.settleResult.value.emergent_facts?.new_entities?.length" class="settle-block">
               <div class="settle-block-label">新出现的角色·事物</div>
@@ -929,35 +934,46 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 </template>
 
 <style scoped>
+/* ==== Studio 助手面板：近实色高密度阅读面 + 柔和仪器头与独立内容卡 ==== */
 .inspector {
   display: flex;
   flex-direction: column;
   width: 100%;
   flex-shrink: 0;
   background: var(--surface-panel);
-  background-image: var(--paper-texture); /* 06-modern §4.3：文房件纸纹（默认 none） */
   border-left: 1px solid var(--line-faint);
   height: 100%;
   overflow: hidden;
 }
+/* 浮出态只保留轻环境影；高密度正文不做 backdrop blur。 */
+.inspector-drawer {
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.09);
+}
 
-/* 面板头（08 期 §4.6）：分区名 + 固定/收起钮 */
+/* 面板头：轻渐变仪器面，标题刻度减弱 */
 .panel-head {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.5rem 0.625rem 0.5rem 0.875rem;
+  padding: 0.75rem 0.625rem 0.75rem 0.875rem;
   border-bottom: 1px solid var(--line-faint);
-  background: var(--bg-tertiary);
+  background: linear-gradient(180deg, var(--chrome-start) 0%, var(--surface-panel) 100%);
+  box-shadow: var(--chrome-highlight);
   flex-shrink: 0;
 }
 
 .panel-head__title {
   flex: 1;
-  /* N3 §5.2：chrome 字号归位 12/13/14 阶——15px(--text-md) 档回收 */
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
   font-size: var(--text-sm);
   font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
+}
+.panel-head__title::before {
+  content: none;
 }
 
 /* N3：皮肤由 .icon-btn-instrument（style.css 组件层）提供；本类仅保留固定态覆盖 */
@@ -967,10 +983,12 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 
 /* 打算 tab：意图反推降级小字行 */
 .plan-guess {
-  font-size: var(--text-xs); /* 11px→12px 最低可读档 */
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.5;
-  padding: 0 0.125rem;
 }
 
 /* 意图纠正手势（2026-09-03 意图入舱）：「不对」按钮 + 行内修正输入 */
@@ -1085,13 +1103,7 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 
 /* 小节标题前的强调条，提升信息层级 */
 .section-label::before {
-  content: '';
-  width: 3px;
-  height: 0.625rem;
-  border-radius: 2px;
-  background: var(--accent-500);
-  opacity: 0.55;
-  flex-shrink: 0;
+  content: none;
 }
 
 .btn-refinery {
@@ -1108,7 +1120,7 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
   font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
 
 .btn-refinery:hover {
@@ -1222,9 +1234,9 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
   width: 100%;
   padding: 0.4375rem 0.5rem;
   color: var(--text-secondary);
-  background: var(--bg-canvas);
+  background: var(--surface-card);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   cursor: pointer;
   transition: border-color var(--dur-2) var(--ease-out);
@@ -1244,9 +1256,9 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 .wm-body {
   margin-top: 0.375rem;
   padding: 0.4375rem 0.625rem;
-  background: var(--bg-canvas);
+  background: color-mix(in srgb, var(--surface-well) 55%, transparent);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
 }
 .wm-status {
   font-size: var(--text-xs); /* 11px→12px 最低可读档 */
@@ -1348,21 +1360,23 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
   min-height: var(--control-h-sm);
 }
 
-/* ====== 检查分区双卡（2026-09 写后检查收敛：检查/修改/反馈 三组骨架归并的并立卡） ===== */
-/* 透明底+描边成卡：卡内报告/沉淀块保持 --bg-canvas 对抽屉 --bg-secondary 的既有对比不动 */
+/* ====== 检查分区双卡：独立圆角内容面，弱边框 + 接触影 ====== */
 .qa-card,
 .feedback-card {
   flex-shrink: 0;
-  padding: 0.75rem;
+  padding: 0.875rem;
+  background: var(--surface-card);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
+/* 卡头眉标：森林绿小字距眉标（卡内信息层级的顶层） */
 .card-label {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.625rem;
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-secondary);
-  letter-spacing: 0.08em;
+  color: var(--accent-500);
+  letter-spacing: 0.14em;
 }
 /* 卡头与主操作的间距由 .card-label 承担（.btn-refinery.secondary 自带 margin-top
    服务卡外堆叠钮（如体检报告末的收录钮），卡内覆盖归零） */
@@ -1371,6 +1385,23 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 }
 
 /* ====== 完稿审计 / 沉淀抽取 ===== */
+.report-group { margin-top: 0.875rem; }
+.report-group-title {
+  margin-bottom: 0.375rem;
+  padding-left: 0.125rem;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.report-harvest {
+  margin-top: 0.875rem;
+  padding: 0.625rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-well);
+}
+.report-harvest .btn-refinery.secondary { margin-top: 0; }
+.report-harvest .hint { margin: 0.375rem 0 0; }
 .adaptive-settle,
 .adaptive-report {
   flex-shrink: 0;
@@ -1381,7 +1412,7 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
 .adaptive-report .report-block {
   margin-top: 0.5rem;
   padding: 0.5rem 0.625rem;
-  background: var(--bg-canvas);
+  background: color-mix(in srgb, var(--surface-well) 55%, transparent);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
 }
@@ -1468,21 +1499,27 @@ watch(selectedChapterId, () => { correctingIntent.value = false })
   justify-content: center;
   gap: 0.375rem;
   width: 100%;
-  padding: 0.5rem 0.75rem;
-  border: none;
+  min-height: 2.125rem;
+  padding: 0 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--accent-600) 62%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--accent-500);
-  color: var(--bg-canvas);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-500) 92%, #fff 8%) 0%, var(--accent-600) 100%);
+  color: var(--accent-contrast, #fff);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), 0 3px 8px color-mix(in srgb, var(--accent-500) 20%, transparent);
   font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
-  transition: opacity var(--dur-2) var(--ease-out);
+  transition: background var(--dur-2) var(--ease-out);
 }
 .btn-finish:hover:not(:disabled) {
-  opacity: 0.9;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-500) 84%, #fff 16%) 0%, var(--accent-500) 100%);
+}
+.btn-finish:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 .btn-finish:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 

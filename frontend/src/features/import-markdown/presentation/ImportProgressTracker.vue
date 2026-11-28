@@ -98,7 +98,7 @@ function statusLabel(status: ImportEntry['status']): string {
       </div>
 
       <div class="tracker-actions">
-        <button class="btn-secondary" @click="emit('cancel')">
+        <button class="btn-secondary btn-ghost" @click="emit('cancel')">
           <span>中止剩余导入</span>
         </button>
       </div>
@@ -132,11 +132,11 @@ function statusLabel(status: ImportEntry['status']): string {
       </div>
 
       <div class="tracker-actions">
-        <button v-if="hasErrors" class="btn-secondary" @click="emit('retry')">
+        <button v-if="hasErrors" class="btn-secondary btn-ghost" @click="emit('retry')">
           <Icon name="arrow-path" :size="15" />
           <span>重试失败章节</span>
         </button>
-        <button class="btn-primary" @click="emit('done')">
+        <button class="btn-primary btn-primary-instrument" @click="emit('done')">
           <span>完成</span>
         </button>
       </div>
@@ -165,8 +165,8 @@ function statusLabel(status: ImportEntry['status']): string {
 
 .progress-bar-wrapper {
   width: 100%;
-  height: 6px;
-  background: var(--bg-tertiary);
+  height: 4px;
+  background: var(--surface-well);
   border-radius: var(--radius-xs);
   overflow: hidden;
 }
@@ -201,7 +201,7 @@ function statusLabel(status: ImportEntry['status']): string {
   padding: 0.375rem 0.5rem;
   border-radius: var(--radius-xs);
   font-size: 0.8125rem;
-  background: var(--bg-primary);
+  background: var(--surface-card);
 }
 
 .entry-status-row.success {
@@ -345,38 +345,5 @@ function statusLabel(status: ImportEntry['status']): string {
   justify-content: flex-end;
   gap: 0.5rem;
   padding-top: 0.5rem;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem 1rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
-  border: 1px solid transparent;
-}
-
-.btn-primary {
-  background: var(--accent-500);
-  color: var(--bg-canvas);
-}
-
-.btn-primary:hover {
-  background: var(--accent-600);
-}
-
-.btn-secondary {
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  border-color: var(--border-color);
-}
-
-.btn-secondary:hover {
-  background: var(--state-hover);
 }
 </style>

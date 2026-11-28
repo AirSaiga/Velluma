@@ -72,7 +72,7 @@ defineExpose({ closeEdit, unlock })
 </script>
 
 <template>
-  <section id="style-sec-contracts" class="style-section">
+  <section id="style-sec-contracts" class="style-section settings-card">
     <header class="sec-head">
       <h2 class="sec-title">写作规矩</h2>
       <p class="sec-sub">
@@ -108,7 +108,7 @@ defineExpose({ closeEdit, unlock })
             title="放弃本书定制，恢复系统默认原文"
             @click="emit('reset', c.key)"
           >恢复默认</button>
-          <button class="btn-primary" @click="startEdit(c)">编辑</button>
+          <button class="btn-primary btn-primary-instrument" @click="startEdit(c)">编辑</button>
         </div>
       </template>
 
@@ -124,7 +124,7 @@ defineExpose({ closeEdit, unlock })
           <span class="spacer" />
           <button class="btn-ghost" :disabled="busy" @click="cancelEdit">取消</button>
           <button
-            class="btn-primary"
+            class="btn-primary btn-primary-instrument"
             :disabled="busy || !draftBody.trim()"
             @click="save"
           >{{ busy ? '保存中…' : '保存' }}</button>
@@ -137,7 +137,7 @@ defineExpose({ closeEdit, unlock })
 <style scoped>
 /* 2026-09-17 视觉归一：全量迁移 token 方言（docs/design/style-page-redesign.md §4.7） */
 .style-section {
-  margin-top: var(--space-6);
+  margin-top: 0;
 }
 .sec-head {
   margin-bottom: var(--space-3);
@@ -152,7 +152,7 @@ defineExpose({ closeEdit, unlock })
 .contract-card {
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-3);
-  background: var(--surface-card);
+  background: var(--surface-well);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
 }
@@ -238,39 +238,5 @@ defineExpose({ closeEdit, unlock })
 .btn-link:hover {
   text-decoration: underline;
 }
-.btn-ghost {
-  min-height: var(--control-h-sm);
-  padding: 0 var(--control-px);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-ghost:hover:not(:disabled) {
-  color: var(--accent-500);
-  border-color: var(--accent-400);
-}
-.btn-ghost:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.btn-primary {
-  min-height: var(--control-h-sm);
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+/* 皮肤由 .btn-primary-instrument / .btn-ghost 提供 */
 </style>

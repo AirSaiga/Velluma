@@ -386,13 +386,7 @@ function isHot(b: ContextPreviewBlock): boolean {
   color: var(--text-primary);
 }
 .ctx-title::before {
-  content: '';
-  width: 3px;
-  height: 0.75rem;
-  border-radius: 2px;
-  background: var(--accent-500);
-  opacity: 0.55;
-  flex-shrink: 0;
+  content: none;
 }
 
 .ctx-hint {
@@ -422,7 +416,7 @@ function isHot(b: ContextPreviewBlock): boolean {
   border: 1px solid var(--line-faint);
   border-radius: 999px;
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  transition: color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
 }
 .sum-raw:hover {
   color: var(--accent-500);
@@ -460,15 +454,16 @@ function isHot(b: ContextPreviewBlock): boolean {
   to { transform: rotate(360deg); }
 }
 
-/* ===== 战局态势简报（顶层高密卡；行空不渲染） ===== */
+/* ===== 战局态势简报（顶层高密卡：白卡面 + 绿眉标；行空不渲染） ===== */
 .ctx-briefing {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.5rem 0.625rem;
-  background: var(--bg-canvas);
+  gap: 0.3rem;
+  padding: 0.625rem 0.75rem;
+  background: var(--surface-card);
   border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .ctx-briefing.is-reloading {
   opacity: 0.5;
@@ -477,8 +472,8 @@ function isHot(b: ContextPreviewBlock): boolean {
 .bf-head {
   font-size: var(--text-xs);
   font-weight: 600;
-  color: var(--text-secondary);
-  letter-spacing: 0.05em;
+  color: var(--accent-500);
+  letter-spacing: 0.14em;
 }
 .bf-row {
   display: flex;
@@ -486,6 +481,10 @@ function isHot(b: ContextPreviewBlock): boolean {
   gap: 0.5rem;
   font-size: 0.75rem;
   line-height: 1.6;
+  padding: 0.125rem 0;
+}
+.bf-row + .bf-row {
+  border-top: 1px solid var(--line-faint);
 }
 .bf-k {
   flex: 0 0 auto;
@@ -600,31 +599,41 @@ function isHot(b: ContextPreviewBlock): boolean {
   min-height: 0;
 }
 
-/* ===== 模式五档 ===== */
+/* ===== 模式五档：Studio 分段控件（细线一体壳，选中=森林绿 tint） ===== */
 .ctx-modes {
   display: flex;
-  gap: 0.25rem;
+  gap: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 .mode-btn {
   flex: 1;
-  padding: 0.25rem 0;
+  padding: 0.3rem 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
-  background: var(--bg-secondary);
-  border: 1px solid var(--line-faint);
-  border-radius: var(--radius-sm);
+  background: transparent;
+  border: none;
+  border-radius: 0;
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  transition: color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+.mode-btn + .mode-btn {
+  border-left: 1px solid var(--line-faint);
 }
 .mode-btn:hover {
   color: var(--text-primary);
-  border-color: var(--accent-400);
+  background: var(--state-hover);
 }
 .mode-btn.active {
   color: var(--accent-500);
-  border-color: var(--accent-400);
-  background: color-mix(in srgb, var(--accent-400) 14%, transparent);
+  background: color-mix(in srgb, var(--accent-500) 10%, transparent);
   font-weight: 600;
+}
+.mode-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 /* ===== 首次加载骨架 ===== */
@@ -740,12 +749,15 @@ function isHot(b: ContextPreviewBlock): boolean {
   margin-top: 0.25rem;
 }
 
-/* ===== 满块折叠卡 ===== */
+/* ===== 满块折叠卡：白卡面 + 细线，展开态描边偏绿以示所在 ===== */
 .blk {
-  background: var(--bg-canvas);
+  background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
   padding: 0.375rem 0.625rem;
+}
+.blk.is-open {
+  border-color: color-mix(in srgb, var(--accent-500) 30%, var(--line-faint));
 }
 .blk + .blk {
   margin-top: 0.375rem;

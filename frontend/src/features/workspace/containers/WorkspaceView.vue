@@ -11,6 +11,7 @@
 import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ChapterEditor from '../../../components/ChapterEditor.vue'
+import Icon from '../../../components/Icon.vue'
 import PerceptionBand from '../presentation/PerceptionBand.vue'
 import ChapterSpine from '../presentation/ChapterSpine.vue'
 import ChapterTocDrawer from '../presentation/ChapterTocDrawer.vue'
@@ -40,6 +41,10 @@ import { trackChapterSave } from '../../chapter-editor/pendingSave'
 import { setCanonTerms, type CanonTerm } from '../../../extensions/CanonHighlight'
 import { bindInlineDockBridge } from '../../../extensions/InlineDock'
 import { loadChapterDraft, clearChapterDraft } from '../../chapter-editor/useChapterDraft'
+import { saveFailureToast, retrySavePayload, shouldClearDraftAfterSave, isStaleRetryPayload, isStaleLocalDraft, staleDraftDialog, type FailedSavePayload } from '../../chapter-editor/saveFailureText'
+import { sha256Hex } from '../../chapter-editor/contentHash'
+import { lastExternalWriteOf } from '../../story-graph/engine/writeEpoch'
+import { flushPendingChapterSave, awaitPendingSaveSettled } from '../../chapter-editor/pendingSave'
 import { countChapterWords, stripHtmlToText } from '../../../shared/utils/htmlText'
 import { formatGenerationError } from '../../../shared/utils/errorText'
 import { useGenerationSession } from '../../generation/composables/useGenerationSession'
@@ -48,10 +53,12 @@ import { useToast } from '../../../composables/useToast'
 import { useConfirmDialog } from '../../../composables/useConfirmDialog'
 import { loadUiPrefs, saveUiPrefs } from '../../../composables/useUiPrefs'
 import { useEscStack } from '../../../composables/useEscStack'
+import { effectiveInspectorPinned, INSPECTOR_PIN_MIN_VIEWPORT } from '../inspectorLayout'
 import WorldContextCard from '../presentation/WorldContextCard.vue'
 import QuickEventNote from '../presentation/QuickEventNote.vue'
 import { OPEN_INBOX_EVENT, requestOpenInbox } from '../../world/composables/batchAccept'
 import type { EntityFocusPayload } from '../../../shared/types'
+import { resolveContextCardState } from '../../../shared/utils/selectionToolbar'
 import type { Chapter } from '../../../types'
 
 const route = useRoute()
@@ -73,23 +80,17 @@ const apiConfig = store.apiConfig
 const bookIdFromRoute = computed(() => (route.params.bookId as string) || null)
 const chapterIdFromRoute = computed(() => (route.params.chapterId as string) || null)
 
-// W2 情境浮卡：编辑器选中文本（1-12 字）/点击 @/# 提及 → 三秒查明底细。
+// W2 情境浮卡：编辑器点击 @/# 提及（实体 id 直取）或工具条「情境」动作
+// （source=selection，M6A 起唯一自动层互斥后的显式入口）→ 三秒查明底细。
 // cursor 事件（光标周边词/选区塌缩）既不触发也不关闭浮卡——任何点击都会塌缩选区
 // 并派发 cursor，若据此关闭会把「点击提及/点击卡内按钮」的浮卡一起误杀；
 // 关闭职责由浮卡自身的「外点关闭」与「新选区替换」承担。
+// 归一判据纯函数化见 shared/utils/selectionToolbar.ts（测试对拍）。
 const contextCardState = ref<EntityFocusPayload | null>(null)
 function handleEntityFocus(payload: EntityFocusPayload) {
-  if (payload.source === 'cursor') return
-  const kw = payload.keyword || ''
-  if (payload.source === 'selection' && (!kw || kw.length > 12)) {
-    contextCardState.value = null
-    return
-  }
-  if (!kw && !payload.entityId) {
-    contextCardState.value = null
-    return
-  }
-  contextCardState.value = payload
+  const resolution = resolveContextCardState(payload)
+  if ('keep' in resolution) return
+  contextCardState.value = resolution.state
 }
 
 // V4.x 重构：共享 session（Inspector 和中栏覆盖面板都用同一个）
@@ -361,6 +362,8 @@ function _onAskSource(e: Event) {
   const bookId = currentBook.value?.id
   if (!bookId) return
   const query: Record<string, string> = { from: 'chapter' }
+  // 世界页凭 chapter 显示「返回本章」；问书出处此前漏带，跳过去后无法回到原章。
+  if (selectedChapterId.value) query.chapter = selectedChapterId.value
   if (s.type === 'location' && s.location_id) query.loc = s.location_id
   else if (s.type === 'foreshadow' && s.ledger_key) query.fs = s.ledger_key
   else if (s.type === 'canon') query.panel = 'canon'
@@ -407,6 +410,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', _onQuestionKeyToggle
 // 保存状态（底栏 + 编辑器标题行显示；实际写库在下方 handleUpdateChapter）
 const saveStatus = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
 const lastSavedAt = ref<Date | null>(null)
+
+// M6A 保存回执与重试：失败时记录最近失败载荷（原章节原 updates），页头持续
+// error + 「重试保存」；draftAvailable 是失败时刻 loadChapterDraft 实测的真实
+// 草稿状态（承诺口径随之二选一，不再无条件说「已存本地草稿」）。
+const lastFailedSave = ref<FailedSavePayload | null>(null)
+const draftAvailable = ref(false)
 
 // 生成/精修失败：统一弹 error toast（技术原文经 formatGenerationError 归类为可读文案）。
 // 不再消费后即清空——error 原文需存活到 stage 离开 error（Overlay/Stepper 错误卡据此
@@ -472,6 +481,9 @@ watch(selectedChapterId, (newId) => {
 // immediate=true 确保刷新后首屏即恢复；切章时 loadForChapter 内部会先 persist 旧章
 watch(selectedChapterId, (newId, oldId) => {
   saveStatus.value = 'idle'
+  // 失败态随章清空（切章前的 flush 若失败会重新记录并指向正确的原章节 id）
+  lastFailedSave.value = null
+  draftAvailable.value = false
   if (newId) {
     session.loadForChapter(newId)
     void chapterSpine.load(newId)  // 软脉络随章加载（无脉络=null，UI 静默缺席）
@@ -504,9 +516,11 @@ watch(selectedChapterId, (newId, oldId) => {
 
 // 本地草稿恢复：章节对象可用时检查未落库草稿（保存失败/断网/关窗残留）。
 // 与库内正文一致 = 已落库过的残留，静默清除；不一致才弹确认。
+// immediate：从故事画布/别的页回到稿纸时 store 里章已选中，非 immediate 的 watch 不会触发，
+// 残留草稿就被跳过（实机第二轮验收抓出）。
 watch(() => selectedChapter.value?.id, (newId) => {
   if (newId) void _checkDraftRecovery(newId)
-})
+}, { immediate: true })
 
 async function _checkDraftRecovery(chapterId: string) {
   const draft = loadChapterDraft(chapterId)
@@ -519,13 +533,20 @@ async function _checkDraftRecovery(chapterId: string) {
   const time = new Date(draft.savedAt).toLocaleString('zh-CN', {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   })
-  const ok = await showConfirm({
-    title: '发现未保存的草稿',
-    message: `本章有一份 ${time} 的本地草稿（上次保存失败或窗口意外关闭时留下的）。`,
-    warning: '选择「恢复」将用草稿覆盖本章正文；选择「放弃」将丢弃草稿。',
-    confirmText: '恢复草稿',
-    cancelText: '放弃',
-  })
+  // Chapter 级写入 Epoch：草稿之后故事画布写过这一章 → 草稿是旧版本，默认动作改为
+  // 「保留画布版本」（恢复须明确选择覆盖），不让一次误点盖掉画布刚写好的正文
+  const stale = isStaleLocalDraft(draft.content, lastExternalWriteOf(chapterId))
+  const ok = await showConfirm(
+    stale
+      ? staleDraftDialog(time)
+      : {
+          title: '发现未保存的草稿',
+          message: `本章有一份 ${time} 的本地草稿（上次保存失败或窗口意外关闭时留下的）。`,
+          warning: '选择「恢复」将用草稿覆盖本章正文；选择「放弃」将丢弃草稿。',
+          confirmText: '恢复草稿',
+          cancelText: '放弃',
+        },
+  )
   if (ok) {
     await handleUpdateChapter(chapterId, { content_text: draft.content, draft_text: draft.content })
   }
@@ -556,8 +577,32 @@ function onTocSelect(ch: Chapter, ev: MouseEvent | KeyboardEvent) {
 // 助手面板（右缘栏点击开合，世界页「栏—面板」同构）：覆盖式不推纸；
 // pin 态推挤继承既有语义，持久化沿用 uiPrefs.rightDrawerOpen 键（语义=钉住）。
 // 钉住态跨会话恢复即开着（HEAD rightDrawerOpen 同义）。
+//
+// M3B pin 几何规则（10-macos §3.3）：preferred（assistPinned）继续持久化——窄窗
+// 也记住意图；但只有视口 ≥1500px 才真正 padding-right 推挤（effective 值）。
+// 1440/1280/1093 记住 pin 仍 overlay；扩窗 1500 才推挤；关面板立即解 pin 撤销。
 const assistPinned = ref(loadUiPrefs().rightDrawerOpen ?? false)
 const assistPanelOpen = ref(assistPinned.value)
+// 视口宽窗探测：matchMedia(min-width:1500px) 监听（挂载绑定/卸载清理），
+// 快照读 innerWidth 兜底 SSR/首次求值。
+const viewportCanPin = ref(
+  typeof window !== 'undefined' ? window.innerWidth >= INSPECTOR_PIN_MIN_VIEWPORT : false,
+)
+let _pinMedia: MediaQueryList | null = null
+function _onPinMediaChange(e: MediaQueryListEvent) {
+  viewportCanPin.value = e.matches
+}
+onMounted(() => {
+  _pinMedia = window.matchMedia(`(min-width: ${INSPECTOR_PIN_MIN_VIEWPORT}px)`)
+  viewportCanPin.value = _pinMedia.matches
+  _pinMedia.addEventListener('change', _onPinMediaChange)
+})
+onBeforeUnmount(() => {
+  _pinMedia?.removeEventListener('change', _onPinMediaChange)
+  _pinMedia = null
+})
+/** 根 class 只消费 effective 值（preferred && canPin）；面板 pinned 展示仍传 preferred 意图 */
+const effectivePinned = computed(() => effectiveInspectorPinned(assistPinned.value, viewportCanPin.value ? INSPECTOR_PIN_MIN_VIEWPORT : 0))
 /** 面板当前分区；null = 下次打开时由 InspectorPanel 按章节状态取默认 */
 const activeTab = ref<'planning' | 'now' | 'review' | 'debug' | null>(null)
 /** 完稿报告到达且尚未看过 → 栏上「检查」朱点 */
@@ -611,7 +656,8 @@ const { push: _pushPanelEsc, remove: _removePanelEsc } = useEscStack()
 let _panelEscId: symbol | null = null
 
 function _escClosePanel() {
-  if (assistPinned.value) return
+  // 窄窗仅记住 pin 意图，实际仍是 overlay：Esc 应按 overlay 关闭，而非被偏好锁死。
+  if (effectivePinned.value) return
   const ae = document.activeElement as HTMLElement | null
   if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return
   if (ae?.isContentEditable && assistPanelEl.value?.contains(ae)) return
@@ -630,7 +676,8 @@ watch(assistPanelOpen, (open) => {
 // 外点收（未 pin 时）：点在面板/右缘栏之外且落在桌面区内——模态经 teleport 在
 // 桌面区外（可能由面板内容唤起），不误收。
 function _onDocPointerDownPanel(e: PointerEvent) {
-  if (!assistPanelOpen.value || assistPinned.value) return
+  // 与 Esc 同口径：只有真正推挤的 pin 才拦截外点；窄窗 overlay 可外点关闭。
+  if (!assistPanelOpen.value || effectivePinned.value) return
   const t = e.target as HTMLElement | null
   if (!t) return
   if (assistPanelEl.value && t instanceof Node && assistPanelEl.value.contains(t)) return
@@ -994,12 +1041,92 @@ async function handleUpdateChapter(id: string, updates: Record<string, unknown>)
     await savePromise
     saveStatus.value = 'saved'
     lastSavedAt.value = new Date()
-    // 正文落库成功 → 清本地草稿兜底（失败则保留，下次输入自动重试/进章弹恢复）
-    if ('content_text' in updates) clearChapterDraft(id)
+    // 成功清失败态（页头 error 与重试按钮随之消失）
+    lastFailedSave.value = null
+    draftAvailable.value = false
+    // 正文落库成功 → 只清与本次载荷一致的草稿。重试旧 updates 期间作者可能
+    // 已继续输入并写好更新草稿，不能随旧保存成功把那份新兜底误删。
+    if ('content_text' in updates) {
+      const draft = loadChapterDraft(id)
+      if (shouldClearDraftAfterSave(updates, draft?.content ?? null)) clearChapterDraft(id)
+    }
   } catch (e: any) {
     saveStatus.value = 'error'
-    showToast('保存失败：' + e.message + '（内容已存本地草稿，不会丢失）', 'error')
+    // 记录失败载荷：重试用原章节原 updates（同一下方函数，无第二保存通道）；
+    // 同时记下当时库内正文——Chapter 级写入 Epoch：重试前若正文已被故事画布等
+    // 别处写入，旧载荷不得覆盖新稿（isStaleRetryPayload）
+    lastFailedSave.value = { id, updates, baseContent: store.chapters.value.find((c) => c.id === id)?.content_text ?? null }
+    // 读取真实草稿状态决定承诺口径——不无条件承诺「不会丢」
+    draftAvailable.value = !!loadChapterDraft(id)
+    showToast(saveFailureToast(draftAvailable.value, e?.message || '未知错误'), 'error')
   }
+}
+
+/** 页头「重试保存」：用最近失败载荷原样重发（saving 中防重复点击） */
+function retrySave() {
+  if (saveStatus.value === 'saving') return
+  const failed = lastFailedSave.value
+  if (!failed) return
+  // Chapter 级写入 Epoch：失败后该章若已被故事画布采纳/亲笔落稿/另一窗口写过，
+  // 这份旧载荷已过期——不覆盖新稿，清掉失败态并说明
+  const current = store.chapters.value.find((c) => c.id === failed.id)?.content_text ?? null
+  if (isStaleRetryPayload(failed, current)) {
+    lastFailedSave.value = null
+    saveStatus.value = 'saved'
+    showToast('之前失败的那次保存已被更新的正文取代（这一章在故事画布或别处保存过），没有覆盖新稿', 'info')
+    return
+  }
+  const { id, updates } = retrySavePayload(failed)
+  void retrySaveWithCas(id, updates, failed.baseContent)
+}
+
+/** 旧失败保存重试：带失败时库内正文的版本哈希（服务端 CAS）。正文已被故事画布/另一
+ *  窗口写过 → 409 content_changed，旧载荷不覆盖新稿，刷新到最新正文并说明；本地草稿
+ *  保留（作者的打字不丢），下次进章由草稿恢复对话框按「旧版本」口径询问。 */
+async function retrySaveWithCas(id: string, updates: Record<string, unknown>, baseContent: string | null | undefined) {
+  const payload: Record<string, unknown> = { ...updates }
+  if ('content_text' in updates && baseContent !== undefined) {
+    const hash = await sha256Hex(baseContent)
+    if (hash) payload.base_content_hash = hash
+  }
+  saveStatus.value = 'saving'
+  try {
+    const savePromise = store.updateChapter(id, payload as any)
+    trackChapterSave(savePromise)
+    await savePromise
+    saveStatus.value = 'saved'
+    lastSavedAt.value = new Date()
+    lastFailedSave.value = null
+    draftAvailable.value = false
+    if ('content_text' in updates) {
+      const draft = loadChapterDraft(id)
+      if (shouldClearDraftAfterSave(updates, draft?.content ?? null)) clearChapterDraft(id)
+    }
+  } catch (e: any) {
+    if (e?.code === 'content_changed') {
+      lastFailedSave.value = null
+      saveStatus.value = 'saved'
+      showToast('正文在别处改过（故事画布或另一窗口保存了新版本）：这次旧保存没有覆盖新稿，已刷新到最新正文', 'info')
+      try { await store.loadCurrentBookData() } catch { /* 刷新失败：下次进章重载 */ }
+      return
+    }
+    lastFailedSave.value = { id, updates, baseContent }
+    saveStatus.value = 'error'
+    draftAvailable.value = !!loadChapterDraft(id)
+    showToast(saveFailureToast(draftAvailable.value, e?.message || '未知错误'), 'error')
+  }
+}
+
+/** 故事画布入口：写作工作区的第二种工作形态（同一书同一章切换）。离开前冲刷稿纸
+ *  保存——画布按库内最新正文取基准哈希；记住这次使用的工作形态供「继续写」恢复 */
+function openStoryCanvas() {
+  const bookId = currentBook.value?.id
+  if (!bookId) return
+  flushPendingChapterSave()
+  void awaitPendingSaveSettled().then(() => {
+    try { localStorage.setItem(`velluma:work_form:${bookId}`, 'canvas') } catch { /* 记忆失败只影响下次默认形态 */ }
+    router.push({ name: 'canvas', params: { bookId, chapterId: selectedChapterId.value || undefined } })
+  })
 }
 
 function handleRefreshCharacters() {
@@ -1031,7 +1158,7 @@ async function confirmDeleteChapter(ch: Chapter) {
 <template>
   <div
     class="workspace-view"
-    :class="{ 'workspace-view--drawer-pinned': assistPinned, 'workspace-view--typing': isTyping }"
+    :class="{ 'workspace-view--drawer-pinned': effectivePinned, 'workspace-view--typing': isTyping }"
   >
     <main class="editor-area">
       <!-- 编辑器（复用 ChapterEditorContainer 全套；点火卡经 page-top 槽入纸页首） -->
@@ -1045,10 +1172,12 @@ async function confirmDeleteChapter(ch: Chapter) {
             :book-id="currentBook?.id"
             :save-status="saveStatus"
             :last-saved-at="lastSavedAt"
+            :draft-available="draftAvailable"
             :word-count="wordCount"
             :ai-state-label="aiStateLabel"
             :ai-state-error="aiStateError"
             @update-chapter="handleUpdateChapter"
+            @retry-save="retrySave"
             @refresh-characters="handleRefreshCharacters"
             @editor-entity-focus="handleEntityFocus"
           >
@@ -1093,6 +1222,7 @@ async function confirmDeleteChapter(ch: Chapter) {
           :chapter-id="selectedChapterId"
           :x="contextCardState.x || 0"
           :y="contextCardState.y || 0"
+          :anchor="contextCardState.anchor"
           :keyword="contextCardState.keyword"
           :entity-id="contextCardState.entityId || null"
           :entity-kind="contextCardState.entityKind || null"
@@ -1121,6 +1251,18 @@ async function confirmDeleteChapter(ch: Chapter) {
       <!-- 快捷键速查弹层（右缘栏 ? 按钮触发） -->
       <ShortcutsCheatsheet v-if="showShortcuts" @close="showShortcuts = false" />
     </main>
+
+    <!-- 故事画布入口（设计稿 21：同一写作工作区的第二种工作形态） -->
+    <button
+      v-if="selectedChapter && currentBook"
+      type="button"
+      class="canvas-entry"
+      title="在故事画布上逐场确认走向，AI 只写当前场"
+      @click="openStoryCanvas"
+    >
+      <Icon name="pencil-square" :size="14" />
+      <span>故事画布</span>
+    </button>
 
     <!-- 左缘书签（写中回目录的入口；无选中章时纸面即目录，书签缺席） -->
     <ChapterSpine
@@ -1194,17 +1336,46 @@ async function confirmDeleteChapter(ch: Chapter) {
 </template>
 
 <style scoped>
+/* ==== Studio 森林工作壳（写作台局部令牌，与 TocPage 同源；不改全局 style.css）====
+ * 冷白工作面 + 森林绿 accent + 细线小圆角 + 少阴影。令牌声明在 .workspace-view 上，
+ * 目录抽屉/助手栏/助手面板/页头等 DOM 子树（含全局 style.css 里的壳类）一律继承；
+ * teleport 到 body 的浮层（发布弹窗/情境浮卡）在各自组件内自带同款令牌块。
+ * 正文纸列与编辑器几何/字号/行高不受影响（纸面走 --paper-* token，未动）。 */
 .workspace-view {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-desk); /* 06-modern §2.1：页面根=桌面（纸列浮起） */
+  background: var(--surface-desk);
   /* 面板 pin 时推挤内容区：纸列在剩余空间重新居中，过渡与面板滑入同速 */
   transition: padding-right var(--dur-3) var(--ease-out);
   /* 左缘书签 / 目录抽屉 / 右缘助手栏的 absolute 定位锚 */
   position: relative;
 }
-
+/* 故事画布入口（设计稿 21）：页右上角、右缘助手栏左侧；不抢稿纸中央主角 */
+.canvas-entry {
+  position: absolute;
+  top: 10px;
+  right: 56px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-float);
+  color: var(--text-secondary);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), opacity var(--dur-2) var(--ease-out);
+}
+.canvas-entry:hover { color: var(--text-primary); border-color: var(--accent-500); }
+.canvas-entry:focus-visible { outline: 2px solid var(--accent-400); outline-offset: 2px; }
+.workspace-view--typing .canvas-entry { opacity: 0.35; }
+.workspace-view--typing .canvas-entry:hover,
+.workspace-view--typing .canvas-entry:focus-within { opacity: 1; }
 /* 推挤量 = 面板宽（.inspector-drawer 380px/44vw）+ 右缘栏 44px——
    面板贴栏左开（--beside-rail），栏的占位不重复推 */
 .workspace-view--drawer-pinned {
@@ -1216,7 +1387,7 @@ async function confirmDeleteChapter(ch: Chapter) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-primary);
+  background: transparent; /* Studio：透出冷白工作面（旧 --bg-primary 整片底退役） */
   overflow: hidden;
   /* 页内浮层 absolute 定位锚（teleport 到 body 的浮层不受影响） */
   position: relative;

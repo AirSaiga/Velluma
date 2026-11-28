@@ -177,17 +177,21 @@ onBeforeUnmount(() => {
   border-color: var(--accent-400);
 }
 .fire-btn {
+  /* 视觉升级：与 .btn-primary-instrument 同 dialect 的本区主钮——
+     靛蓝实底 + 克制 hover，不改行为与禁用态 */
   flex-shrink: 0;
   min-height: var(--control-h-md);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-5);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--bg-canvas);
   background: var(--accent-500);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-500) 24%, transparent);
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--dur-2) var(--ease-out);
 }
 .fire-btn:hover:not(:disabled) {
   background: var(--accent-600);
@@ -195,6 +199,7 @@ onBeforeUnmount(() => {
 .fire-btn:disabled {
   opacity: 0.5;
   cursor: default;
+  box-shadow: none;
 }
 /* 两栏恒为上下堆叠（中栏宽度供不起并排；上下对比阅读更清楚） */
 .ab-row {
@@ -217,9 +222,10 @@ onBeforeUnmount(() => {
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
   font-size: var(--text-xs);
   font-weight: 600;
+  letter-spacing: 0.06em;
   border-bottom: 1px solid var(--line-faint);
 }
 .ab-label-sub {
@@ -243,27 +249,28 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
 }
 .ab-pane.bare .ab-text {
-  padding: var(--space-4);
+  padding: var(--space-5) var(--space-4);
   min-height: 148px;
   font-size: var(--text-base);
   line-height: 1.9;
   color: var(--text-muted);
 }
-/* 下栏：纸面+朱丝栏+衬线（像你的字帖）——皮肤差异即价值演示 */
+/* 下栏：纸面+朱丝栏+衬线（像你的字帖）——皮肤差异即价值演示
+   视觉升级：靛蓝边收细（45%→28%），让朱丝栏衬线纸面做主角 */
 .ab-pane.styled {
   background-color: var(--paper-bg);
   background-image: repeating-linear-gradient(90deg,
     transparent 0 55px,
     color-mix(in srgb, var(--cinnabar-bright) 14%, transparent) 55px 56px);
-  border-color: color-mix(in srgb, var(--accent-500) 45%, var(--border-color));
+  border-color: color-mix(in srgb, var(--accent-500) 28%, var(--border-color));
   user-select: text;
 }
 .ab-pane.styled .ab-label {
   color: var(--accent-500);
-  background: color-mix(in srgb, var(--accent-500) 7%, transparent);
+  background: color-mix(in srgb, var(--accent-500) 5%, transparent);
 }
 .ab-pane.styled .ab-text {
-  padding: var(--space-4);
+  padding: var(--space-5) var(--space-4);
   min-height: 148px;
   font-family: var(--editor-font-family);
   font-size: var(--text-base);

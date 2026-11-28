@@ -203,11 +203,18 @@ watch(() => props.items, (list) => {
   color: var(--text-muted);
 }
 .inbox-card {
-  padding: 0.625rem var(--space-3);
+  /* 视觉升级：候审卡放宽内距，hover 微浮——与样本卡同节奏 */
+  padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-2);
   background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
+  transition: border-color var(--dur-2) var(--ease-out),
+              box-shadow var(--dur-2) var(--ease-out);
+}
+.inbox-card:hover {
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--line-faint));
+  box-shadow: var(--elev-2-shadow);
 }
 .inbox-meta {
   display: flex;

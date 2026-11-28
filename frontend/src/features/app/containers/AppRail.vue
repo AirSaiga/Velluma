@@ -1,163 +1,214 @@
 <script setup lang="ts">
 /**
- * 应用栏（App Rail，V3.1 F1 新建，规格 §3）。
+ * Mac Source List（M2，09-macos-production-motion-plan §3.2 / §6 M2）。
  *
- * 左侧窄应用栏，图标 + 文字导航五个顶层目的地。
- * - 规格要求 chrome 界面零 emoji，统一用 Icon.vue 一套图标。
- * - 当前活跃目的地高亮（accent 色）。
- * - 无书时进入书架；选了书后其余目的地才可用。
+ * 旧 56px 窄 Rail 升级为 196px Source List，可折叠 68px 仅图标：
+ * - 六个真实现有能力（案头/写作/大纲/世界/文风/审读），注册表唯一事实源
+ *   features/app/navigation.ts（路由 name/requiresBook 逻辑不丢，旧深链不受影响）；
+ * - 当前项浅蓝 selected（主文字 + accent 图标）；禁用原因经 title 可见；
+ * - 折叠后 68px 仅图标，aria-label/title 保留；根元素挂 source-list-collapsed
+ *   class 供主代理调整 AppearancePanel 偏移；
+ * - 底部只留真实折叠控制（M2 契约：外观/API/设置已迁 AppTopbar，不留假状态）；
+ * - 折叠动效=宽度过渡 + label 淡变；reduce motion 由全局 motion-low /
+ *   prefers-reduced-motion 毯式规则兜底归零。
  */
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../../../components/Icon.vue'
 import { useAppStore } from '../useAppStore'
-import { useAppSettings } from '../../../composables/useAppSettings'
+import {
+  NAV_DESTINATIONS,
+  activeNavKey,
+  buildNavTarget,
+  navDisabledReason,
+  readCollapsedPref,
+  writeCollapsedPref,
+  safeLocalStorage,
+  type NavDestination,
+} from '../navigation'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
-const {
-  open: openSettings,
-  openApi: openApiSettings,
-  toggleAppearance,
-  appearanceVisible,
-} = useAppSettings()
 
-interface RailItem {
-  key: string
-  label: string
-  icon: string
-  /** 无书时禁用 */
-  requiresBook: boolean
+const userCollapsed = ref(false)
+const narrowViewport = ref(false)
+const collapsed = computed(() => userCollapsed.value || narrowViewport.value)
+let widthQuery: MediaQueryList | null = null
+
+function syncViewport() {
+  narrowViewport.value = widthQuery?.matches === true
 }
 
-const railItems: RailItem[] = [
-  { key: 'library', label: '书架', icon: 'book', requiresBook: false },
-  { key: 'workspace', label: '写作台', icon: 'pencil-square', requiresBook: true },
-  { key: 'outline', label: '大纲', icon: 'document', requiresBook: true },
-  { key: 'world', label: '世界', icon: 'map', requiresBook: true },
-  { key: 'style', label: '文风', icon: 'paint-brush', requiresBook: true },
-  { key: 'insights', label: '数据', icon: 'sparkles', requiresBook: true },
-]
+onMounted(() => {
+  // 用户偏好与窄窗自动降档分离：扩窗后恢复用户原有选择，不把媒体状态写回存储。
+  userCollapsed.value = readCollapsedPref(safeLocalStorage())
+  widthQuery = window.matchMedia('(max-width: 1199px)')
+  syncViewport()
+  widthQuery.addEventListener('change', syncViewport)
+})
 
-const activeKey = computed(() => (route.meta.railKey as string) || null)
+onBeforeUnmount(() => widthQuery?.removeEventListener('change', syncViewport))
+
+function toggleCollapsed() {
+  if (narrowViewport.value) return
+  userCollapsed.value = !userCollapsed.value
+  writeCollapsedPref(safeLocalStorage(), userCollapsed.value)
+}
+
+const activeKey = computed(() => activeNavKey(route.meta.railKey))
 const hasBook = computed(() => !!store.currentBookId.value)
 
-function navigate(item: RailItem) {
-  if (item.requiresBook && !hasBook.value) return
-  if (item.key === 'library') {
-    router.push({ name: 'library' })
-    return
-  }
-  if (!store.currentBookId.value) return
-  if (item.key === 'workspace') {
-    router.push({
-      name: 'workspace',
-      params: {
-        bookId: store.currentBookId.value,
-        chapterId: store.selectedChapterId.value || undefined,
-      },
-    })
-  } else {
-    router.push({ name: item.key, params: { bookId: store.currentBookId.value } })
-  }
+function disabledReason(item: NavDestination): string | null {
+  return navDisabledReason(item, hasBook.value)
+}
+
+function navigate(item: NavDestination) {
+  const target = buildNavTarget(item, store.currentBookId.value, store.selectedChapterId.value)
+  if (target) router.push(target)
 }
 </script>
 
 <template>
-  <nav class="app-rail" aria-label="主导航">
-    <button
-      v-for="item in railItems"
-      :key="item.key"
-      class="rail-item"
-      :class="{
-        'active': activeKey === item.key,
-        'disabled': item.requiresBook && !hasBook,
-      }"
-      :title="item.requiresBook && !hasBook ? `${item.label}（需先选择书籍）` : item.label"
-      :aria-current="activeKey === item.key ? 'page' : undefined"
-      :disabled="item.requiresBook && !hasBook"
-      @click="navigate(item)"
-    >
-      <Icon :name="item.icon" :size="18" class="rail-icon" />
-      <span class="rail-label">{{ item.label }}</span>
-    </button>
+  <nav
+    class="app-rail"
+    :class="{ 'source-list-collapsed': collapsed }"
+    :aria-label="collapsed ? '主导航（已折叠）' : '主导航'"
+  >
+    <div class="rail-section-label" aria-hidden="true">创作空间</div>
+    <div class="rail-scroll">
+      <button
+        v-for="item in NAV_DESTINATIONS"
+        :key="item.key"
+        class="rail-item"
+        :class="{
+          active: activeKey === item.key,
+          disabled: !!disabledReason(item),
+        }"
+        :title="disabledReason(item) || item.label"
+        :aria-label="item.label"
+        :aria-current="activeKey === item.key ? 'page' : undefined"
+        :disabled="!!disabledReason(item)"
+        @click="navigate(item)"
+      >
+        <Icon :name="item.icon" :size="17" class="rail-icon" />
+        <span class="rail-label">{{ item.label }}</span>
+      </button>
+    </div>
 
     <div class="rail-spacer"></div>
 
-    <!-- 底部工具簇（2026-09-15 设置拆分：外观抽屉 + 模型与 API 弹窗 + 通用设置；
-         均为应用级配置，非导航目的地，无书亦可达） -->
+    <!-- 底部唯一控制：真实折叠开关（外观/API/设置已迁 AppTopbar） -->
     <button
-      class="rail-item"
-      :class="{ active: appearanceVisible }"
-      title="外观（主题/明暗/背景/排版，即时生效）"
-      @click="toggleAppearance"
+      type="button"
+      class="rail-item rail-collapse"
+      :class="{ disabled: narrowViewport }"
+      :disabled="narrowViewport"
+      :aria-expanded="collapsed ? 'false' : 'true'"
+      :aria-label="narrowViewport ? '窗口较窄，侧栏已自动折叠' : collapsed ? '展开侧栏' : '折叠侧栏'"
+      :title="narrowViewport ? '窗口较窄，侧栏已自动折叠' : collapsed ? '展开侧栏' : '折叠侧栏'"
+      @click="toggleCollapsed"
     >
-      <Icon name="sun" :size="18" class="rail-icon" />
-      <span class="rail-label">外观</span>
-    </button>
-    <button class="rail-item" title="模型与 API（Key/厂商/预设/向量/代理）" @click="openApiSettings">
-      <Icon name="bolt" :size="18" class="rail-icon" />
-      <span class="rail-label">API</span>
-    </button>
-    <button class="rail-item" title="设置（通知偏好）" @click="openSettings">
-      <Icon name="settings" :size="18" class="rail-icon" />
-      <span class="rail-label">设置</span>
+      <Icon name="panel-left" :size="17" class="rail-icon" />
+      <span class="rail-label">{{ narrowViewport ? '已自动折叠' : collapsed ? '展开侧栏' : '折叠侧栏' }}</span>
     </button>
   </nav>
 </template>
 
 <style scoped>
 .app-rail {
+  order: 2;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.125rem;
-  width: 3.5rem;
+  width: 100%;
+  min-height: 0;
   flex-shrink: 0;
-  padding: 0.5rem 0.25rem;
-  background: var(--bg-tertiary);
-  border-right: 1px solid var(--line-faint);
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
   overflow: hidden;
 }
 
-/* N1 §3.9：仪器密度——项高 40（4+18+2+12+4=40）、icon 18（模板）、label 12/500 */
-.rail-item {
+.app-rail.source-list-collapsed {
+  width: 100%;
+}
+
+.rail-section-label {
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--shell-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: var(--lh-compact);
+  white-space: nowrap;
+}
+
+.rail-scroll {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Source List 项：32px 高点击目标、图标+文字单行、当前项浅蓝 selected */
+.rail-item {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 0.125rem;
-  padding: 0.25rem 0.25rem;
-  border: none;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--shell-muted);
   cursor: pointer;
   border-radius: var(--radius-sm);
-  transition: background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
-  position: relative;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 
-.rail-item:hover:not(.disabled) {
-  background: var(--state-hover);
-  color: var(--text-primary);
+.rail-item:hover:not(:disabled) {
+  background: var(--shell-surface-hover);
+  color: var(--shell-text);
 }
 
-/* P1 §8.7：激活态= pill（--state-selected 底 + accent 文字/图标），
-   不再是实底色块；左缘 accent 小条保留（rail 既有记号） */
+.rail-item:active:not(:disabled) {
+  background: var(--shell-active);
+}
+
 .rail-item.active {
-  color: var(--accent-500);
-  background: var(--state-selected);
-  border-radius: var(--radius-md);
+  color: var(--shell-text);
+  background: var(--shell-active);
+  border-color: var(--shell-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 14px rgba(3, 10, 22, 0.1);
+  font-weight: 560;
 }
 
 .rail-item.active::before {
   content: '';
   position: absolute;
-  left: -0.25rem;
-  top: 25%;
-  bottom: 25%;
+  left: -3px;
+  top: 10px;
+  bottom: 10px;
   width: 2px;
-  background: var(--accent-500);
-  border-radius: 0 1px 1px 0;
+  border-radius: var(--radius-pill);
+  background: var(--shell-accent);
+}
+
+.rail-item.active .rail-icon {
+  color: var(--shell-accent);
+}
+
+.rail-item:focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 2px;
 }
 
 .rail-item.disabled {
@@ -171,13 +222,41 @@ function navigate(item: RailItem) {
 
 .rail-spacer {
   flex: 1;
+  min-height: 0.5rem;
 }
 
 .rail-label {
-  font-size: var(--text-xs);
-  font-weight: 500;
+  font-size: var(--text-base);
   line-height: 1;
-  letter-spacing: var(--tracking-label);
-  white-space: nowrap;
+  letter-spacing: var(--tracking-label, 0.01em);
+  overflow: hidden;
+  text-overflow: clip;
+  /* 折叠时 label 淡变（配合宽度过渡；motion-low 全局兜底） */
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.app-rail.source-list-collapsed .rail-label {
+  opacity: 0;
+  /* 折叠后不再参与命中，保留 DOM 供淡变回切 */
+  pointer-events: none;
+}
+
+.app-rail.source-list-collapsed .rail-section-label {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.rail-collapse {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top-color: var(--shell-line);
+}
+
+/* 折叠态：项居中，仅图标（aria-label/title 仍在按钮上） */
+.app-rail.source-list-collapsed .rail-item {
+  justify-content: center;
+  padding: 0;
 }
 </style>

@@ -16,6 +16,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '../../../components/Icon.vue'
 import SegmentedPill from '../../../components/SegmentedPill.vue'
 import { styleApi, bookApi, chapterApi } from '../../../services/api'
+import { shouldReduceMotion } from '../../../shared/utils/motion'
 import { useToast } from '../../../composables/useToast'
 import { useConfirmDialog } from '../../../composables/useConfirmDialog'
 import { useAppStore } from '../../app/useAppStore'
@@ -34,6 +35,8 @@ import StyleContractsSection from '../presentation/StyleContractsSection.vue'
 import StyleBanList from '../presentation/StyleBanList.vue'
 import StyleRulesSwitches from '../presentation/StyleRulesSwitches.vue'
 import StyleSandboxSection, { type SandboxRunState } from '../presentation/StyleSandboxSection.vue'
+import SettingChatContainer from '../../setting-chat/containers/SettingChatContainer.vue'
+import { DEFAULT_SETTINGS_WORKSPACE_MODE } from '../../setting-chat/engine/workspaceMode'
 import type {
   StyleCard,
   StyleFingerprint,
@@ -255,9 +258,9 @@ async function reloadSamplesAndFingerprint() {
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 const AUTOSAVE_DELAY_MS = 2000
 
-async function saveStyleCard() {
+async function saveStyleCard(): Promise<boolean> {
   const bookId = bookIdFromRoute.value
-  if (!bookId) return
+  if (!bookId) return false
   status.value = 'saving'
   errorText.value = ''
   try {
@@ -283,9 +286,11 @@ async function saveStyleCard() {
     setTimeout(() => {
       if (status.value === 'saved') status.value = 'idle'
     }, 1500)
+    return true
   } catch (error: unknown) {
     status.value = 'error'
     errorText.value = (error as Error)?.message || '保存失败'
+    return false
   }
 }
 
@@ -336,14 +341,20 @@ async function collectAdopted(item: AdoptedGhostItem) {
   }
 }
 
-async function uploadSample(content: string, sceneType: AuthorSampleSceneType, era: 'recent' | 'early' = 'recent') {
+async function uploadSample(content: string) {
   const bookId = bookIdFromRoute.value
   if (!bookId || !content.trim()) return
   isBusy.value = true
   try {
-    await styleApi.createSample(bookId, { content, scene_type: sceneType, era })
+    // 智能入册：作者只交整段原文；长文切片与场景分拣全部由后端完成。
+    const created = await styleApi.intakeSamples(bookId, { content })
     await reloadSamplesAndFingerprint()
-    showToast('已收进字帖——AI 马上按新字学', 'success')
+    showToast(
+      created.length > 1
+        ? `已把这段字整理成 ${created.length} 段参考文字，并按场景分好类`
+        : '已收进字帖，场景已自动识别——AI 马上按新字学',
+      'success',
+    )
   } catch (error: unknown) {
     showToast('存入失败: ' + ((error as Error)?.message || ''), 'error')
   } finally {
@@ -858,13 +869,56 @@ const viewOptions = [
 ]
 
 function scrollToSandbox() {
+  // M5 动效契约：系统 prefers-reduced-motion ∪ 应用 motion-low 任一生效即直跳，
+  // 不做平滑滚动（CSS 毯式 media 管不到 JS 侧 scrollIntoView）
+  const behavior: ScrollBehavior = shouldReduceMotion() ? 'auto' : 'smooth'
   nextTick(() => {
-    document.getElementById('style-sec-sandbox')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    document.getElementById('style-sec-sandbox')?.scrollIntoView({ behavior, block: 'center' })
   })
 }
 
 function backToLibrary() {
   router.push({ name: 'library' })
+}
+
+// ============ AI 共创（对话式设定工坊，domain=style）============
+// AI 共创为第一优先级默认入口（产品拍板）：默认进页即全页 AI 工作台（mode="page"），
+// 文风档案传统视图为辅助视图；不持久化 classic，每次进入默认 chat。
+// 始终挂载 + v-show：close 只隐藏，不重跑 init、不丢输入草稿；:key 仅切书重建。
+const settingChatOpen = ref(DEFAULT_SETTINGS_WORKSPACE_MODE === 'chat')
+/** 从辅助视图进入 AI 主工作台：清防抖 + 先保存未落盘手编（防 2s 防抖后台旧 draft
+ *  落盘与 AI 提案快照竞争）；保存失败不切换，保留 error 由作者处理 */
+async function openSettingChat() {
+  clearTimeout(autosaveTimer)
+  if (status.value === 'dirty') {
+    const ok = await saveStyleCard()
+    if (!ok) return
+  }
+  settingChatOpen.value = true
+}
+/** 采纳后可靠刷新：清防抖 + 先保存未落盘手编（防 2s 防抖随后覆盖 AI 采纳），
+ *  再全量重取（卡/样本/指纹/收件箱/豁免/规矩/黄金片段/章列表/采纳池）；
+ *  手编保存失败则中止刷新并提示——loadAll 会用服务端卡覆盖本地字段，失败强刷=静默丢手编；
+ *  章级作用域在场的，刷新后按该章生效卡重放编辑基底 */
+async function onSettingChatApplied() {
+  clearTimeout(autosaveTimer)
+  if (status.value === 'dirty') {
+    const ok = await saveStyleCard()
+    if (!ok) {
+      showToast('有未保存的文风改动保存失败，已中止刷新——请先处理页面上的未保存改动（' + (errorText.value || '保存失败') + '）', 'error')
+      return
+    }
+  }
+  await loadAll()
+  await loadAdoptedPool()
+  if (scopeChapterId.value) {
+    const bookId = bookIdFromRoute.value
+    if (bookId) {
+      const card = await styleApi.get(bookId, scopeChapterId.value).catch(() => null)
+      scopeHasOverride.value = !!card?.chapter_id
+      applyCardToFields(card)
+    }
+  }
 }
 
 // ============ 生命周期 ============
@@ -877,14 +931,38 @@ onUnmounted(() => clearTimeout(autosaveTimer))
 
 <template>
   <div class="style-view">
+    <!-- AI 共创主工作台（全页 page 模式；applied 后只刷新后台数据不自动跳回，
+         close 才切回文风档案辅助视图） -->
+    <SettingChatContainer
+      v-show="settingChatOpen"
+      :key="bookIdFromRoute || ''"
+      :book-id="bookIdFromRoute || ''"
+      domain="style"
+      mode="page"
+      close-label="文风档案"
+      @close="settingChatOpen = false"
+      @applied="onSettingChatApplied"
+    />
+
+    <!-- 传统文风档案（辅助视图）：v-show 保留字帖/草稿/试写等组件状态；
+         display:contents 不改变既有布局语义 -->
+    <div class="style-classic" v-show="!settingChatOpen">
     <header class="style-header">
-      <button class="icon-btn" title="返回书架" @click="backToLibrary">
+      <button type="button" class="icon-btn icon-btn-instrument" title="返回案头" aria-label="返回案头" @click="backToLibrary">
         <Icon name="arrow-left" :size="16" />
       </button>
       <div class="title-block">
-        <h1 class="page-title">文风设定</h1>
+        <h1 class="page-title">文风</h1>
         <span class="book-name">{{ currentBook?.title || '' }}</span>
       </div>
+      <button
+        class="btn-cocreate btn-ghost"
+        title="对话生成结构化提案，逐项确认后采纳"
+        @click="openSettingChat"
+      >
+        <Icon name="sparkles" :size="14" />
+        AI 共创
+      </button>
       <SegmentedPill
         v-model="activeView"
         :options="viewOptions"
@@ -929,15 +1007,16 @@ onUnmounted(() => clearTimeout(autosaveTimer))
                   <div class="opening-eyebrow"><span class="opening-dot"></span>文风正在生效</div>
                   <p class="opening-line">AI 每次续写，都带着你的亲笔字、避开你拦下的词——像不像你，试写两句就知道。</p>
                 </div>
-                <button class="btn-try" @click="scrollToSandbox">
+                <button class="btn-try btn-primary-instrument" @click="scrollToSandbox">
                   <Icon name="play" :size="12" />
                   试写两句，亲眼看
                 </button>
               </section>
 
-              <!-- 三栏工坊：字帖（你的字）/ 试写对比（像不像的裁判）/ 底线（护栏） -->
-              <div class="workshop-row">
-                <div class="workshop-col">
+              <!-- 主从工作台（Studio 森林工作壳）：左侧样本库（主数据），
+                   右侧任务流（试写对比 → 写作底线，自上而下两道工序） -->
+              <div class="workbench">
+                <aside class="bench-master">
                   <div class="col-head">
                     <h3>亲笔字帖</h3>
                     <span class="col-hint">AI 学你写字，只认这里的字</span>
@@ -960,35 +1039,39 @@ onUnmounted(() => clearTimeout(autosaveTimer))
                     :busy-id="adoptedBusyKey"
                     @collect="collectAdopted"
                   />
-                </div>
-                <div class="workshop-col">
-                  <div class="col-head">
-                    <h3>试写对比</h3>
-                    <span class="col-hint">同一句开头写两遍：一遍不带你的文风，一遍带上</span>
-                  </div>
-                  <StyleSandboxSection
-                    :runs="auditionRuns"
-                    @run="text => runAudition(text, true)"
-                    @ban="addBanWord"
-                  />
-                </div>
-                <div class="workshop-col">
-                  <div class="col-head">
-                    <h3>写作底线</h3>
-                    <span class="col-hint">给 AI 立的规矩，越线就拦</span>
-                  </div>
-                  <StyleRulesSwitches
-                    :contract="textureContract"
-                    :busy="rulesBusy"
-                    @toggle="toggleTextureRule"
-                  />
-                  <StyleBanList
-                    :items="negativeList"
-                    @add="addBanWord"
-                    @remove="removeBanWord"
-                    @toggle="toggleBanItem"
-                  />
-                  <button class="scan-link" @click="openScan">用禁词清单查一整章正文——查到的每个词，由你决定：替换、收进清单，还是放过</button>
+                </aside>
+                <div class="bench-flow">
+                  <section class="flow-block">
+                    <div class="col-head">
+                      <h3>试写对比</h3>
+                      <span class="col-hint">同一句，两种写法</span>
+                    </div>
+                    <StyleSandboxSection
+                      :runs="auditionRuns"
+                      @run="text => runAudition(text, true)"
+                      @ban="addBanWord"
+                    />
+                  </section>
+                  <section class="flow-block flow-baseline">
+                    <div class="col-head">
+                      <h3>写作底线</h3>
+                      <span class="col-hint">给 AI 立的规矩，越线就拦</span>
+                    </div>
+                    <div class="flow-baseline-grid">
+                      <StyleRulesSwitches
+                        :contract="textureContract"
+                        :busy="rulesBusy"
+                        @toggle="toggleTextureRule"
+                      />
+                      <StyleBanList
+                        :items="negativeList"
+                        @add="addBanWord"
+                        @remove="removeBanWord"
+                        @toggle="toggleBanItem"
+                      />
+                    </div>
+                    <button class="scan-link" @click="openScan">用禁词清单查一整章正文 →</button>
+                  </section>
                 </div>
               </div>
 
@@ -1008,7 +1091,7 @@ onUnmounted(() => clearTimeout(autosaveTimer))
                   <div class="lab-eyebrow">实验室</div>
                   <p class="lab-lead">全部数据和指标都集中在这里——从你的文字实测得出，不是 AI 猜的；怎么解读，由你定。</p>
                 </div>
-                <button class="btn-back" @click="activeView = 'work'">
+                <button class="btn-back btn-ghost" @click="activeView = 'work'">
                   <Icon name="arrow-left" :size="12" />
                   回工坊
                 </button>
@@ -1017,7 +1100,7 @@ onUnmounted(() => clearTimeout(autosaveTimer))
               <!-- 提炼建议（行动引导归实验室）：字攒够了，画像还没建 -->
               <div v-if="suggestExtract" class="suggest-banner">
                 <span>亲笔字攒够了——要不要提炼一份文风画像？AI 会从你的字里总结你的写法，你过目后才生效。</span>
-                <button class="btn-suggest" :disabled="isExtracting" @click="openExtract">开始提炼</button>
+                <button class="btn-suggest btn-primary-instrument" :disabled="isExtracting" @click="openExtract">开始提炼</button>
               </div>
 
               <!-- 笔迹签名：墨迹图 + 金线 + 事实数（实验室首屏） -->
@@ -1071,6 +1154,9 @@ onUnmounted(() => clearTimeout(autosaveTimer))
         </template>
       </div>
     </main>
+    </div>
+
+    <!-- AI 共创工作台已上移至页面根部（v-show 常驻挂载） -->
 
     <StyleExtractModal
       :open="showExtractModal"
@@ -1097,22 +1183,28 @@ onUnmounted(() => clearTimeout(autosaveTimer))
 </template>
 
 <style scoped>
+/* Studio 文风工作台直接消费全局靛蓝材质 token，保持跨页面一致。 */
 .style-view {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--surface-desk); /* 06-modern §2.1：页面根=桌面 */
+  background: var(--surface-desk);
 }
+/* 传统文风档案包裹层：display:contents 保持原布局（header/main 直接参与
+   flex 流）；v-show 隐藏时内联 display:none 优先级高于 contents，正常整枝隐藏 */
+.style-classic {
+  display: contents;
+}
+/* Studio 页头：直接落在环境光桌面，不再额外贴一条白卡 */
 .style-header {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: var(--space-3);
   flex-shrink: 0;
-  padding: 0.625rem 1rem;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--line-faint);
+  padding: var(--space-3) var(--space-5);
+  background: transparent;
 }
 .icon-btn {
   display: inline-flex;
@@ -1125,7 +1217,9 @@ onUnmounted(() => clearTimeout(autosaveTimer))
   border: none;
   border-radius: var(--radius-xs);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  /* M5：明确属性代替 transition: all（只过渡实际变化的两个属性） */
+  transition: background-color var(--dur-2) var(--ease-out),
+              color var(--dur-2) var(--ease-out);
 }
 .icon-btn:hover {
   background: var(--state-hover);
@@ -1140,18 +1234,20 @@ onUnmounted(() => clearTimeout(autosaveTimer))
 }
 .page-title {
   margin: 0;
-  font-family: var(--font-heading);
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   letter-spacing: 0.08em;
   font-weight: 600;
   color: var(--text-primary);
 }
+/* 书名与标题之间一道竖 hairline——编辑室卷宗标签感 */
 .book-name {
   overflow: hidden;
+  padding-left: var(--space-3);
   font-size: var(--text-sm);
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--text-muted);
+  border-left: 1px solid var(--line-faint);
 }
 .save-badge {
   flex-shrink: 0;
@@ -1175,6 +1271,11 @@ onUnmounted(() => clearTimeout(autosaveTimer))
   color: var(--danger);
   background: var(--danger-bg);
 }
+/* ---- AI 共创入口（页头右缘、SegmentedPill 左侧；flex-shrink 防挤压标题/徽标） ---- */
+.btn-cocreate {
+  flex-shrink: 0;
+  margin-left: auto;
+}
 /* ---- v4 双视图 ---- */
 /* SegmentedPill 根默认 width:100%（整行铺满用法）——页头场景必须收成内容宽，
    否则巨轨挤塌标题（2026-09-18 真机 bug 修复） */
@@ -1184,6 +1285,12 @@ onUnmounted(() => clearTimeout(autosaveTimer))
   flex-shrink: 0;
   align-self: center;
 }
+/* 模式切换（工坊/实验室）：去凹槽内影，退成纸面细边轨——克制、更像台历翻页签 */
+.view-seg :deep(.seg-pill) {
+  background: var(--surface-well);
+  border-color: var(--line-faint);
+  box-shadow: none;
+}
 .view-work,
 .view-lab {
   display: flex;
@@ -1191,93 +1298,112 @@ onUnmounted(() => clearTimeout(autosaveTimer))
   min-width: 0;
 }
 .view-lab {
-  gap: var(--space-8);
+  gap: var(--space-6);
 }
 
-/* ---- 开场白（工坊首行：状态灯 + 一句话，零数字零术语） ---- */
+/* ---- 开场白（工坊首行：状态灯 + 一句话，零数字零术语）----
+   Studio 化：收敛为工作台顶部状态条——细线底、绿点、无衬线 */
 .opening {
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-6) 0;
-  border-bottom: 1px solid var(--line-faint);
+  padding: var(--space-5) var(--space-5);
+  margin-top: var(--space-5);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--accent-400) 9%, transparent) 0%, transparent 48%),
+    var(--surface-card);
+  box-shadow: var(--shadow-sm);
 }
 .opening-eyebrow {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-xs);
-  letter-spacing: 0.18em;
-  color: var(--cinnabar);
+  letter-spacing: 0.14em;
+  color: var(--accent-500);
   font-weight: 600;
 }
-/* 薄荷呼吸点 = AI 正在带着你的字（状态灯，非数据） */
+/* 状态点 = AI 正在带着你的字（静态指示灯，非数据；M5 去除永久呼吸动画） */
 .opening-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--mint);
-  animation: opening-breathe 2.4s ease-in-out infinite;
-}
-@keyframes opening-breathe {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.1); }
+  background: var(--accent-500);
 }
 .opening-line {
   margin: var(--space-2) 0 0;
-  font-family: var(--font-heading);
-  font-size: var(--text-xl);
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 500;
   line-height: 1.6;
   letter-spacing: 0.01em;
   color: var(--text-primary);
 }
 .btn-try {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
   flex-shrink: 0;
-  min-height: var(--control-h-md);
+  min-height: var(--control-h-lg);
   padding: 0 var(--space-5);
-  font-size: var(--text-base);
-  font-weight: 600;
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
   margin-left: auto;
 }
-.btn-try:hover {
-  background: var(--accent-600);
-}
 
-/* ---- 三栏工坊：字帖（窄）/ 试写对比（弹性主角）/ 底线（窄） ---- */
-.workshop-row {
+/* ---- 主从工作台（Studio 森林工作壳）：左样本库（定宽）+ 右任务流（弹性）。
+    左侧是资料主档，右侧是自上而下的工序流；细线分道，不用卡片投影分栏 ---- */
+.workbench {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 320px;
-  gap: var(--space-6);
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--space-8);
   align-items: start;
   padding-top: var(--space-6);
 }
-.workshop-col {
+.bench-master {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
+  padding: var(--space-5);
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  /* 长样本库在面板内自滚，任务流不被推走 */
+  max-height: calc(100vh - 12rem);
+  overflow-y: auto;
+}
+.bench-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.flow-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+/* 底线块内部：规矩开关与清洗库左右并排（窄时回单列） */
+.flow-baseline-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
 }
 .col-head {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 2px solid var(--line-strong);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line-faint);
 }
 .col-head h3 {
   margin: 0;
-  font-family: var(--font-heading);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-primary);
@@ -1290,66 +1416,66 @@ onUnmounted(() => clearTimeout(autosaveTimer))
   text-overflow: ellipsis;
   color: var(--text-faint);
 }
+/* ---- 工作台响应式两档（沿用 stylepage 容器查询）： ---- */
 @container stylepage (max-width: 60rem) {
-  .workshop-row {
+  .workbench {
+    grid-template-columns: 1fr;
+  }
+  .bench-master {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+@container stylepage (max-width: 44rem) {
+  .flow-baseline-grid {
     grid-template-columns: 1fr;
   }
 }
 
-/* ---- 扫描入口（工坊右栏底部；模态复用既有 StyleScanModal） ---- */
+/* ---- 扫描入口（工坊右栏底部；模态复用既有 StyleScanModal） ----
+   视觉升级：虚线靛蓝框退成纸面细边卡——引导文字钮层级，不再抢按钮戏 */
 .scan-link {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   font-size: var(--text-sm);
   line-height: var(--lh-normal);
-  color: var(--accent-500);
+  color: var(--text-secondary);
   text-align: left;
-  background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--accent-500) 40%, transparent);
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out),
+              color var(--dur-2) var(--ease-out);
 }
 .scan-link:hover {
-  background: color-mix(in srgb, var(--accent-500) 7%, transparent);
+  color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 4%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--accent-500) 35%, var(--line-faint));
 }
 /* ---- 实验室视图头（全部数据与指标的入口叙事） ---- */
 .lab-top {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding-top: var(--space-6);
+  padding-top: var(--space-8);
 }
 .lab-eyebrow {
   font-size: var(--text-xs);
-  letter-spacing: 0.18em;
-  color: var(--cinnabar);
+  letter-spacing: 0.14em;
+  color: var(--accent-500);
   font-weight: 600;
 }
 .lab-lead {
   margin: var(--space-1) 0 0;
-  font-family: var(--font-heading);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: 600;
   line-height: 1.5;
   color: var(--text-primary);
 }
 .btn-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   flex-shrink: 0;
-  min-height: var(--control-h-md);
   margin-left: auto;
   padding: 0 var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-  background: transparent;
-  border: 1px dashed var(--border-color);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-back:hover {
-  color: var(--accent-500);
-  border-color: var(--accent-400);
 }
 .view-lab .suggest-banner {
   margin: 0;
@@ -1397,19 +1523,5 @@ onUnmounted(() => clearTimeout(autosaveTimer))
 }
 .btn-suggest {
   flex-shrink: 0;
-  min-height: 28px;
-  padding: 0.3rem 0.75rem;
-  font-size: var(--text-sm);
-  color: var(--bg-canvas);
-  background: var(--accent-500);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.btn-suggest:hover:not(:disabled) {
-  background: var(--accent-600);
-}
-.btn-suggest:disabled {
-  opacity: 0.5;
 }
 </style>
