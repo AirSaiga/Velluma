@@ -102,3 +102,9 @@
 - 方案（收回语义定档）：**复制挂入非改档**——`POST /books/{id}/samples/{sid}/recall` 在当前书创建 scope=book 副本，原书 global 行不动。否决转移归属方案：会把样本从原书列表静默抽走，违反「所有权归原书（改内容去原书文风页）」拍板。副本字段口径：content/scene_type/embedding 保留（内容同源向量可复用，SQLite 路径恒 None）；era=recent（era 是书级坐标）/ favorite=False / source=manual / chapter_id 置空（指原书章节不可跨书携带）。幂等闸与 from-golden 同口径按内容精确去重 → 409；本书样本误走 → 422 指路 PATCH。
 - 前端：`patchSample` 对外来行 scope=book 自动转交 `recallSample`（新 API 层方法）；提炼预填改走 `sampleBuckets.ts` 新纯函数 `extractPrefillCandidates`（过滤外来样本后按字数降序取前 3，本书零样本返回空数组走手贴路径）；收回成功重算语料与指纹（副本进本书字帖）。
 - 测试：`test_samples_scope.py` 扩 4 项（副本字段对拍/原行不动/422/404×2/409 幂等，桩补 embedding 字段）→ 11 项；前端 `sampleBuckets.test.ts` 扩 3 项预填纯函数、`patchSampleScope.test.ts` 扩 1 项 recall 端点对拍。
+
+### 长文智能入册：自动切片与场景分拣（2026-11-17）
+- 动因：作者有一整章 7000+ 字前传，只希望「交给系统作为本书文风参考」；原上传表单却要求先理解场景/时期，且单条检索只取开头 1200 字，长文直接入册会让后文永远吃不到 few-shot。产品拍板：切片与分拣是系统职责，不是作者职责。
+- 实现：`services/style/sample_intake.py` 负责 ≥1600 字均衡切片（句末/换行优先，目标约 1000、硬上限 1200，原序/非空白内容保全，短尾可行时重平衡）+ 逐段 `detect_scene_type` 自动分拣；超长单句才允许逗号/硬边界兜底。suspense 维持手动标签，不开放自动猜测。
+- API/前端：新增 `POST /books/{id}/samples/intake`（默认 manual/book/recent，批量向量一次获取）；`StyleSampleSection` 上传区移除场景/时期选择，`StyleView.uploadSample` 改走智能入册并提示整理段数。既有单条 POST 保留给黄金片段、采纳幽灵等需要指定 source 的通路。
+- 对拍：`services/style/test_sample_intake.py` 6 项 + `routes/style/test_samples_intake.py` 2 项 + 前端 `sampleIntake.test.ts` 2 项，锁切片长度/句界/内容保全/逐段分类/批量向量/默认归属。

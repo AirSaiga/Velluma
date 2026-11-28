@@ -34,6 +34,7 @@
 - `POST /books/{id}/samples/from-chapters`：已发布章节→样本收编（`source=published_chapter`，摘章节开头至句界；未发布书回落有正文章节）。剥 HTML 转纯文本（html_to_plain 唯一权威）+ 纯文本判空（`<p></p>` 空文档不误判）+ 已收编章节幂等跳过。支持 `chapter_id` 单章收编（不限发布状态、幂等 409）——副驾「本章」「收本章为文风范例」一键装填消费；scope 维持默认 book。
 - `GET/POST /books/{id}/samples`、`PATCH /books/{id}/samples/{sid}`（scope 契约，全局笔迹库批）：GET 合并返回本书段（新→旧，可按 `scene_type` 过滤）+ global 段（其它书 scope=global 样本，排除本书行防重复），每条回显 `scope: "book"|"global"`；POST `scope` 可选默认 book；PATCH 可改 book↔global（书域闸：`book_id` 不符恒 404）；`source=adopted_ghost` × `scope=global` 创建/改档双 422（`_reject_adopted_ghost_global` 共用闸，原值不动）。
 - `POST /books/{id}/samples/{sid}/recall`（2026-10-14 修复批）：外来样本「收回本书」= **复制挂入非改档**——当前书创建 scope=book 副本（content/scene_type/embedding 保留，era=recent/source=manual/chapter_id 置空——era 是书级坐标、chapter_id 指原书章节），原书 global 行不动；按内容精确去重（与 from-golden 同口径）→ 409 幂等；本书样本 → 422 指路走 PATCH。前端 `patchSample` 对外来行 scope=book 自动转交此端点（StyleSampleSection 外来只读拍板的唯一操作项）。
+- `POST /books/{id}/samples/intake`（2026-11-17 智能入册）：作者整段粘贴原文，系统负责切片与分拣，不再要求上传前手选场景/时期。规范实现 `services/style/sample_intake.py`：≥1600 字按句末/换行边界均衡切片，目标约 1000 字、每段硬上限 1200（仅超长单句退而按逗号或硬边界切），保持原序与非空白内容；短尾在可行时向前重平衡。每段复用 `detect_scene_type` 自动标 dialogue/action/lyrical/general（suspense 仍只支持事后手标），短文本保持一条。`source=manual`，默认 `scope=book/era=recent`；全批一次 `get_embeddings`，未配置/失败对应向量置空并走兜底检索。前端 `styleApi.intakeSamples` 消费，提示实际整理段数。
 - `POST /style/audition`：SSE 试衣间 + 文风页顶部试听横条。`build_audition_prompt` 与 stitch 四模式共用同一套文风块（「所见即所得」有单测锁定）；`style_override` 可试听未保存草稿；A/B = 基线不注入 vs 当前文风；baseline 轨请求带 chapter_id（扫哪章用哪章生效卡）。
 - `DELETE /style-card?chapter_id=`：删章级特例卡。
 - `POST /style/scan-negative`：三层禁词扫描，纯 code。
@@ -52,7 +53,7 @@
 ## 写作规矩（质感契约注册表，2026-09 白描封杀令收编批）
 
 - **唯一权威 `services/style/texture_contracts.py`**：系统级质感约束（保护性写作纪律，非作者个人口味）统一由此管辖。原硬编码在 `adaptive_prompts.py` 的「白描契约与假感官封杀令」（2026-09-09 实测事故后用户逐字拍板）已迁入，文案逐字保留。
-- **词令分家**：契约正文 = 话语级行为规矩（禁脑补事故/禁台词抢跑/白描准则/禁逗号注水），stitch/continue 专属末位高服从位注入（`render_system_blocks` 经 `render_texture_contract(key, mode, overrides)` 消费，mode 门控下沉注册表）；病灶词（喉结滚动/嘴角勾起等 13 条）另列**执法词表**（全 blocker、无替代词、2 条正则）。
+- **词令分家**：契约正文 = 话语级行为规矩（禁脑补事故/禁台词抢跑/白描准则/禁逗号注水），stitch/continue 专属末位高服从位注入；短篇一次性交付的 `short_scene` 亦显式注册生效，但其试写与正式生成统一消费 `ShortStoryRun.style_snapshot` 中冻结的 resolved body（`render_system_blocks` 经 `render_texture_contract(key, mode, overrides)` 消费，mode 门控下沉注册表）；病灶词（喉结滚动/嘴角勾起等 13 条）另列**执法词表**（全 blocker、无替代词、2 条正则）。
 - **执法词表走旁路不进四源合并**——`ProhibitionSet(ps.entries + texture_enforcement_entries())` 在 stitch 洗层（含 P2 重洗/语义 shadow）、ghost_guard cliche_hit、finish 语义扫描三处扫描前并集。原因：进四源会撞「无卡、无样本且笔迹库为空的书 prompt 逐字节不变」零变化契约（blocker 会渲染进 user 尾部重钉），且 `hard_constraints` 的 blocker 面会静默杀死挂件/走向卡候选。
 - **按书覆盖**：`books.texture_contracts` JSON 列 `{key: {body, updated_at}}`，缺键/空 body=系统默认（prompt 零变化）；块头「最高优先级」框定恒由系统持有，覆盖只换正文。装配：`settings_bundle` 加载 → 四 builder + `StitchContext.system_blocks(_with_usage)` 同参透传（预览/注入同源红线不破）。
 - **端点**：`GET/PUT /api/books/{id}/texture-contracts`（`routes/style/contracts.py`，整体覆盖写；PUT {} = 全部恢复默认）。文风页「写作规矩」区（`StyleContractsSection.vue`）：系统默认/本书定制徽标、展开全文、编辑（textarea）、恢复默认；编辑只动正文，执法词表不受作者编辑影响（病灶词自动查改始终有效）。
@@ -123,6 +124,14 @@
 ## 笔迹 vs 声纹切分
 
 叙述文风（句长/语域/浓淡/冷热）走文风页（画像+样本 few-shot）；角色对话腔调走世界实体档案 `speech_style` 字段（world_bridge 注入，未另建 voice 字段，单测锁定通路）——两条通路在生成上下文里自然汇合。
+
+## 对话式设定工坊（文风域对话写入口）
+
+文风页「AI 共创」入口（`SettingChatContainer`，domain=style）可经对话提案 update style_card（locked_keys 逐键校验、章级整卡覆盖）/texture_contracts/cliche_exemptions 与 intake 样本。**完整契约唯一权威 `docs/agent/setting-chat.md`（编辑前必读）**，施工/事故史 `docs/incidents/setting-chat.md`。本域相关红线速查：
+
+- **采纳线不变量延伸到对话**：`style_sample.intake` 只收作者原文（消息逐字子串或 chapter_id+start+length 定位，服务端硬校验），AI 生成/改写文本进样本库=fatal；样本管理动作（patch/delete/recall/from-chapters/from-golden）保持手编不进对话协议。
+- cliche_exemptions 对话 merge 只增不删、pattern 必须匹配既有 SystemCliche 库（防编造）；消费线与本档案「负面清单四源」同源。
+- 章级卡、locked_keys、写作规矩「缺键=系统默认零变化」等既有契约不因对话入口放松；应用后 Style 页 `loadAll()` 刷新。
 
 ## 样本创建链路契约
 

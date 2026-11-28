@@ -235,7 +235,7 @@ Velluma/
 │
 ├── backend/                  # FastAPI 后端
 │   ├── main.py               # 应用入口、路由注册（21 个）、CORS、SPA fallback
-│   ├── models/               # ORM 模型包（35 张表按领域分 8 个子模块）
+│   ├── models/               # ORM 模型包（36 张表按领域分 8 个子模块）
 │   ├── database.py           # 异步引擎（SQLite 默认 / PG 可选）、启动时自动迁移
 │   ├── core/                 # config（端口扫描）、model_config、依赖注入
 │   ├── config/               # 意图引擎活件（V4.0 参数推导层已归档 _deprecated/config/）
@@ -250,7 +250,7 @@ Velluma/
 │   │   ├── rag/              # RAG 检索系统（recall 唯一入口 + 词法检索）
 │   │   ├── adaptive/         # NLE-ADF 3.0 辅助层服务（感知/意图/观测/静音学习等）
 │   │   ├── text_surgery/     # 一致性守卫手术原语（Refinery 遗产新家）
-│   │   ├── book_archive/     # 书籍备份/还原（34 表注册表）
+│   │   ├── book_archive/     # 书籍备份/还原（35 表注册表）
 │   │   ├── workflows/        # 工作流（adf/ 引擎包 + 共享设施）
 │   │   ├── world/            # 世界状态服务（事件推演/写作桥/问书/读者清单）
 │   │   └── utils/            # SSE、日志、超时等工具
@@ -284,6 +284,10 @@ Velluma/
 
 主要端点：`/adaptive/heartbeat`（心跳感知）、`/adaptive/stitch-ghost`（续写，SSE）、`/adaptive/settle`（手动沉淀）、`/adaptive/finish`（完稿审计）、`/adaptive/fix-sentence`（残句定点修复）、`/adaptive/spine` + `/adaptive/spine-suggest`（章级谋篇）、`/adaptive/model`（世界模型快照）。
 
+### 短篇一次性交付（原型）
+
+面向 6000–20000 字短故事：故事约定与文风试写双确认后，后台顺序逐场生成，支持取消、断点恢复、冻结文风快照和整篇检查。正文仍由单章承载，追加采用原子防覆盖；独立实现位于 `backend/services/workflows/short_story/` 与 `frontend/src/features/short-story/`，不改变 NLE-ADF 默认写作路径。
+
 ### ADF 引擎（V3.2，本体保留）
 
 **编排代码**：
@@ -311,6 +315,7 @@ CONTEXT_ASSEMBLING → SPINE_BUILDING → ANCHOR_DESIGN → TIER_DECIDE
 ### API 端点
 
 - `POST /api/chapters/{id}/adaptive/*` — NLE-ADF 3.0 自适应流（前端默认，见上节端点清单）
+- `POST /api/books/{id}/short-story/runs` + `/api/short-story/runs/{id}/*` — 短篇方案、试写、生成、取消与恢复（原型）
 - `POST /api/chapters/{id}/generate-adf` — ADF 流式生成（SSE）
 - `POST /api/chapters/{id}/plan-suggestion` — 生成前章节规划建议
 - `POST /api/optimize_chapter` / `/optimize_selection` — 章节重写/局部优化（共享功能）
@@ -339,7 +344,7 @@ Book (书籍)
 └── GenerationTask (异步生成任务)
 ```
 
-全部 35 张表定义于 `backend/models/`（ORM 模型包，按领域分 8 个子模块；除上述核心表外，还包括世界层 `world_*` 事件溯源表族与候选池、文风族 `author_samples`/`style_cards`/`style_inbox_items`、真相面 canon/plot_ledgers 扩展列等）。
+全部 36 张表定义于 `backend/models/`（ORM 模型包，按领域分 8 个子模块；除上述核心表外，还包括世界层 `world_*` 事件溯源表族与候选池、文风族 `author_samples`/`style_cards`/`style_inbox_items`、真相面 canon/plot_ledgers 扩展列等）。
 
 ---
 

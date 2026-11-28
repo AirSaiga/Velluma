@@ -324,3 +324,15 @@ Ctrl+1~4 打开助手面板对应分区、Ctrl+5 打开 AI 视角、Ctrl+\\ 固�
 ## 编辑器本体优化
 
 标点归一/粘贴净化/查找替换/排版 token 等编辑器自体契约与生成引擎零耦合，已拆出独立档案 **`docs/agent/editor.md`**（改编辑器相关代码前必读）。
+
+## 故事画布与稿纸的共存（2026-11-27，设计稿 21；契约 `docs/agent/story-graph.md`）
+
+写作工作区有两种工作形态：稿纸（本档案全部契约不变）与故事画布 `/canvas/:bookId/:chapterId?`（同一 railKey）。画布是作者显式动作驱动的「确认走向 → AI 只写当前场 → 作者修改 → 认可后继续」，不伪造打字唤醒本档案的任何链路：
+
+- 画布任务（建议/展开/写/修订/对账）底层复用 `assemble_stitch_context` + `render_system_blocks`（mode=short_scene）与文风快照，**禁止平行实现**；「AI 所见」预览与真实调用同源。
+- 两边共用 `Chapter.content_text` 唯一事实源与保存协议，通过 **Chapter 级写入 Epoch** 互斥：离开稿纸前 `flushPendingChapterSave + awaitPendingSaveSettled`；图 apply/亲笔落稿成功递增该章 Epoch 并把新正文同步回 store（稿纸再挂载看到最新稿）；稿纸旧失败保存重试前用 `isStaleRetryPayload`（失败时库内正文 ≠ 当前库内正文）拒绝过期重试；画布所有写正文走服务端 CAS（`base_content_hash`）。
+- 既有心跳/幽灵/细纲/选段辅助只在稿纸正文层工作，画布不触发；`≥4 字激活`规则未降低。
+- 稿纸里的场景块 `<section data-story-node-id>` 随输入/撤销/保存存活（`extensions/SceneBlock.ts`，见 `editor.md`），粘贴一律解包不复制标识；导出纯正文时净化。
+- 稿纸失败保存的**重试**带 `PUT /chapters/{id}` 的可选 `base_content_hash`（sha256(content_text or "")）：库内正文已被画布/另一窗口改过 → 409 `content_changed`，旧载荷不覆盖新稿（普通自动保存不传、行为不变）；本地草稿恢复按画布写入判定过期，默认「保留画布版本」。
+- 画布的「本章检查」直接调用本档案的 `POST /chapters/{id}/adaptive/finish`（残句/必达情节/真相一致/AI 通读零新增实现），正文不足 200 字时如实显示「未运行」；`post_process._llm_critique` 的软约束字段经 `_soft_text` 归一（世界页来源的 dict/list 不再让审阅崩掉）。
+- 用量：图任务独立记账 `run_id=story_graph_{graph_id}`、stage `story_graph.*`、usage 新链路「故事画布」，不混入 `adaptive_{chapter_id}`。

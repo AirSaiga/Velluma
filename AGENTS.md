@@ -16,6 +16,9 @@ AI 驱动的长篇小说写作桌面应用（FastAPI + Vue3 + Electron）。许�
 | 编辑器本体：标点归一/粘贴净化/查找替换/排版 token | `docs/agent/editor.md` | `docs/incidents/nle-adf.md` |
 | 世界设定层：活舆图/事件溯源推演/时间轴/world_bridge/写作桥/真相层 Canon | `docs/agent/world.md` | `docs/incidents/world.md` |
 | 文风页：指纹/样本库/负面清单/写作规矩/试衣间/语义扫描/章级特例卡 | `docs/agent/style.md` | `docs/incidents/style.md` |
+| 对话式设定工坊：会话/提案/严格 JSON/校验/预览/采纳/单事务/15 target 矩阵/8 端点 | `docs/agent/setting-chat.md` | `docs/incidents/setting-chat.md` |
+| 创建前题材灵感：公开榜单与 RSS 调研/来源白名单/长短篇过滤/采纳回填 | `docs/agent/topic-inspiration.md` | `docs/incidents/story-graph.md` |
+| 故事画布：稳定场景身份/图结构事务/当前场候选与采纳 CAS/按幂等键取消/写后对账/AI 建议/快照/导入导出/Chapter 级写入 Epoch/一书一权威闸/画布内本章检查 | `docs/agent/story-graph.md` | `docs/incidents/story-graph.md` |
 | 启动器/监控台/端口契约/日志架构/收摊停止 | `scripts/README.md` | `docs/incidents/launcher.md` |
 | deai 去 AI 味小模型集成 | `docs/deai-integration.md` | — |
 | 测试怎么写/放哪/怎么跑/改码后更新哪些 | `docs/testing-guide.md` | — |
@@ -95,7 +98,7 @@ wscript scripts\monitor\start-background-debug.vbs    # 后台模式·监督者 
 ```
 backend/
 ├── main.py                 # 入口、路由注册、静态服务、CORS、asyncio 静默处理器
-├── models/                # ★ ORM 模型包（35 表按领域分 8 子模块——_common/narrative/entities/memory/generation/style/canon/world，__init__ 全量 re-export，`from backend.models import X` 消费面零变化；跨模块 relationship 挂接在 _links.py）
+├── models/                # ★ ORM 模型包（42 表按领域分 10 子模块——_common/narrative/entities/memory/generation/style/canon/world/setting_chat/story_graph，__init__ 全量 re-export，`from backend.models import X` 消费面零变化；跨模块 relationship 挂接在 _links.py）
 ├── database.py             # 异步引擎 + 启动时自动迁移（MIGRATIONS 列表）+ 向量维度迁移
 ├── core/  (config 端口扫描 / model_config 读 model_config.json / dependencies / exceptions)
 ├── config/ (仅存 intent_driven/intent_engine 两活件；V4.0 参数推导层全家已归档 _deprecated/config/)
@@ -113,8 +116,10 @@ backend/
     ├── rag/  (三活件：recall.py 唯一检索入口 + lexical.py 纯函数 + memory_indexing.py 写侧)
     ├── style/  (★ 文风体系：extractor.py 样本提炼 / cliche_provider / fingerprint.py 统计规范实现 / retrieval.py 作者样本检索)
     ├── validation/  (代码级 + LLM 级审计，服务 /chapters/{id}/quality-report 路由)
+    ├── story_graph/ (★ 故事画布：scene_blocks 稳定场景身份 / structure 图纯函数 / graph_service 结构事务 / candidates 当前场候选与采纳 CAS / proposals AI 建议 / graph_context 同源装配；服务 /story-graph* 路由)
     └── workflows/
     │   ├── adf/            # V3.2 ADF 引擎（自包含，前端无入口）：adf_workflow 主类 + 各 phase 模块 + 3 单测
+    │   ├── short_story/    # 短篇一次性交付原型：双确认/冻结文风/逐场 runner/原子 CAS 防覆盖
     │   ├── conftest.py     # ★ autouse fixture，防 asyncio 事件循环污染（见"测试"节，勿删）
     │   ├── sentence_integrity.py  # 残句门禁 + repair_single_defect 单条修复（服务 /adaptive/fix-sentence）
     │   └── refining.py     # ★ 共享（前端在用，非废弃），服务 chapter_optimization 路由
@@ -126,8 +131,9 @@ frontend/
     ├── extensions/         # TipTap 扩展
     ├── features/           # 分层架构：*/containers + */presentation
     │   ├── generation/     # useGenerationSession 会话状态机 + useAdaptiveAssist 辅助层 + SparkDock/BeatCardDock/IgnitionCard
-    │   ├── workspace/ chapter-editor/ outline/（大纲板=故事线俯视板，engine/storyline.ts 纯函数） library/ insights/ app/ extraction/ import-markdown/（新建唯一入口=LibraryView 快速创建轻表单）
+    │   ├── workspace/ chapter-editor/ outline/（大纲板=故事线俯视板，engine/storyline.ts 纯函数） library/ insights/ app/ extraction/ import-markdown/（新建唯一入口=LibraryView → /story-create，短篇/长篇统一进故事画布）
     │   ├── world/         # ★ 活舆图（世界+伏笔/期待/世界观+真相层 Canon）
+    │   ├── story-graph/   # ★ 故事画布（engine 纯函数 + composables + 三层画布/阅读/分镜/章节/快照；容器 StoryCanvasView）
     │   ├── style/         # ★ 文风页 S1（样本库+笔迹指纹+负面清单+章对账）
     └── services/api/  domain/（业务 API：index.ts 聚合 bookApi/chapterApi + adaptive/world/canon/asset 等 *.api.ts）/ stream/（SSE）/ transport/（HTTP）
 
@@ -147,6 +153,8 @@ data/ logs/ .venv/
 | 引擎 | 端点 | 主类/模块 | 用途 |
 |------|------|------|------|
 | ★ **NLE-ADF 3.0** | `/adaptive/heartbeat`+`/stitch-ghost`+`/settle`+`/finish`（响应带 `reader_ledger` 读者清单）+`/fix-sentence`+`/spine`+`/spine-suggest`+`/model`+`/context-preview`+`/usage`+`/event`+`/constraints/summary`+`/opening-card`（开章卡：空章四面镜子零 LLM）+`/ask-book`（问书：`??` 行间手势，六类纯代码直答+LLM 笼）等 | `adaptive/` 路由包 + `settings_bundle.py` + `adaptive_prompts.py` + `stitch_gates.py` + `services/world/reader_ledger.py`（开章卡/读者清单聚合）+ `services/world/ask_book.py`（问书混合驱动） | **前端默认**（作者主导写作+AI 柔性共生，无预设拍） |
+| **短篇一次性交付（原型，前端已退役）** | `/books/{id}/short-story/runs` 等历史端点 | `services/workflows/short_story/` + `routes/short_story.py` | 2026-11-29 起旧新建页 / 工作台 / 前端 API 全删；后端仅为历史数据与备份兼容暂留，不得接回 UI |
+| ★ **故事画布（R1）** | `/books/{id}/story-graph`+`/story-graphs/{id}/changes`+`/view`+`/proposals`+`/export`+`/import-*`+`/snapshots`+`/story-nodes/{id}/text`+`/context-preview`+`/text-candidates`+`/story-text-candidates/{id}/apply|cancel`+`/story-graph/usage` | `services/story_graph/` + `routes/story_graph.py` + 前端 `features/story-graph/` | 作者逐场确认走向、AI 只写当前场、作者改过认可后继续（设计稿 21） |
 | **BS-ADF** | （端点已摘除） | （已归档 `backend/_deprecated/bsadf/`） | **已归档 2026-08-19**（思想去向见 `_deprecated/README.md`） |
 | ADF | `/generate-adf` | `ADFWorkflow`（`workflows/adf/`） | 引擎本体，前端已无 UI 入口 |
 | ~~Refinery~~ | （已拔除 2026-09-12） | 手术原语迁 `services/text_surgery/`；读者反馈迁 `/adaptive/reader-feedback` | **整体退役** |
@@ -162,6 +170,31 @@ data/ logs/ .venv/
 - 沉淀 `/adaptive/settle` 纯手动 Ctrl+Enter；意图三级源链（spine 0.9 > 大纲 0.85 > LLM 反推 0.55/0.4，消费阈 0.5，衰老闸 `INTENT_STALE_CHARS=100`）。
 - 感知常驻（用户拍板）：切页只 `detach`、心跳用 `_lastCtx` 快照+章节纪元守卫；全量停机只随应用关闭。协作埋点只留机制四件+传感器（05 瘦身）；auto-read 双触发+预算闸；`quiet_learning` 静音派生不落库。
 
+### 对话式设定工坊（Setting Chat）
+
+世界/大纲/文风三页的 AI 共创设定工作台（**默认第一入口**：三页默认首屏=全页共创工作台 `mode="page"`，传统视图为辅助视图；默认常量 `DEFAULT_SETTINGS_WORKSPACE_MODE='chat'` 用户拍板勿改回 manual；三页 `v-show` 常驻不重 init 不丢草稿、`:key=bookId` 仅切书重建；modal/page 共用同一 Workspace 与状态机禁止两套；Outline/Style 采纳刷新前先 flushSave，保存失败中止刷新防静默丢手编——设计 `docs/next-phase/16-ai-first-settings-workspace.md`）：作者与 AI 交流 → 严格 JSON 提案 → 确定性校验 → before/after 预览 → 逐项采纳 → 单事务写入。**完整领域参考 `docs/agent/setting-chat.md`（编辑前必读）**，施工/事故史 `docs/incidents/setting-chat.md`。速查红线：
+
+- AI 永远只产提案不落库；apply 单事务全滚语义；preview 与 apply 共用同一 validator（禁止平行实现）。
+- 不写 legacy 旧表（characters/assets 等只读回退）、不写正文、不做地图图片/手绘、样本管理动作手编（对话只允许 `style_sample.intake` 且只收作者原文）。
+- world_event 只 append/supersede（append-only）；target×action 封闭枚举 15 类（以 protocol.py 为准）；book_meta 禁改 title。
+- 测试 LLM 全 mock——凡经路由的测试必须替换 `protocol._default_llm_caller`（曾因此触发一次真实调用，见 incidents，勿重蹈）。
+
+### 故事画布（Story Canvas，写作工作区的第二种工作形态）
+
+作者用节点掌握方向，AI 只写当前场；**完整契约唯一权威 `docs/agent/story-graph.md`（编辑前必读）**，施工/事故史 `docs/incidents/story-graph.md`。速查红线：
+
+- 稿纸 `/workspace/:bookId/:chapterId?` 不变；画布 `/canvas/:bookId/:chapterId?` 同一 `railKey=workspace`、独立编辑器栈（不挂全局 `chapterEditorHandle`、不触发心跳/幽灵），两形态经 Chapter 级写入 Epoch 互斥（离开稿纸先冲刷保存；图 apply/亲笔落稿后同步 store；旧失败保存重试被 `isStaleRetryPayload` 拒绝）。
+- `Chapter.content_text` 仍是唯一正文事实源；图不存第二份正文，候选物理隔离。场景归属 = `<section data-story-node-id>`（`extensions/SceneBlock.ts`：粘贴一律解包不复制标识；`addAttributes` 必须返回对象）。
+- 当前场未认可不自动推进；候选 apply 只在 pending 且三重基准（图版本/节点版本/整章哈希）与归属重验后原子写入（Chapter CAS）；取消晚到结果丢弃，重启标 interrupted；AI 建议/展开只返回临时建议不落图。
+- 上下文装配复用 `assemble_stitch_context` + `render_system_blocks`（禁止平行实现）；用量独立记账 `story_graph.*` / 链路「故事画布」。
+- 五表入备份注册、原 ID 直复（正文标识与节点 UUID 互相引用，不得重映射）；删书清理 `trace_story_graph_{graph_id}.jsonl`。
+- **一书一权威**：一本书建了画布后，旧大纲板/设定工坊大纲域只读（服务端 `legacy_structure_locked` 409 闸；旧大纲可导入、可在画布继续；`Chapter.spine` 不在此列）。旧短篇前端已退役，后端历史写端点仍受同一防护。
+- 取消在等模型的整段时间里可达：按 `request_id` 取消（取消先于创建 → 记意图、落库即取消、不调模型）；写这一场仍是同步请求（未做 SSE）。
+- 「本章检查」从画布真实调用 `/adaptive/finish`（零新增实现）：正文不足如实「未运行」、AI 审阅缺席如实降级；重检旗标只在真实运行后清除，禁止用导航/清旗标冒充检查完成。
+- 稿纸旧失败保存重试带 `base_content_hash`（`PUT /chapters/{id}` 服务端 CAS）；本地草稿早于画布写入时默认「保留画布版本」；`useConfirmDialog` 请求归属发起组件（卸载不误取消别人的对话框）。
+- **作品类型（`Book.work_kind`，22 文档 §13）**：`novel`=长篇分章，`short_story`=单篇正文；`Chapter` 仅作统一存储容器，短篇 UI 不得出现第 N 章、章节目录、稿纸或新建章。统一创建页为短篇 / 长篇分别写入真实类型，历史短篇运行由数据迁移识别，其他旧书默认长篇且可在「编辑作品资料」纠正；不按章节数猜类型，非 NULL 的显式选择永不覆盖。
+- **当前场聚焦工作区（22 文档 §4.1 + §10，原型 `docs/design/story-canvas-focus-mock.html`）**：故事地图与当前场在中央切换，不再有右侧三页签；默认方向摘要 + 紧凑步骤导轨 + 正文同屏，正文进入当前场即加载。方向编辑 / 精细控制 / 结构操作在中央顶部原位展开；步骤一次只展开一个详情，宽屏可选固定 272px 中央提纲（先建宿主再切 Teleport，窄窗回收）；正文区唯一「写这一场」自动携带当前展开步骤。写后核对默认一行摘要，批注模式取 TipTap 实时草稿只读分段显示、证据唯一命中才就近，未定位不猜；原编辑器 `v-show` 保留，返回后选区 / 撤销 / 保存不变。全部可保存字段仍进 `detailDirty`，候选 CAS / 生成 / 取消 / 一书一权威不变；地图 DOM 与视口保留。**视觉降噪（§11）**：方向只留单行摘要，步骤为文字导轨而非胶囊卡，候选元信息至多两行，正文为独立纸面；不得再叠加重复标题、说明和标签。**作者文案与帮助（§12，`docs/design/story-canvas-copy-and-help.md`）：加快节奏 / 放慢节奏 / 按原设定重写等直白动作名，修改规则集中进 `components/HelpHint.vue`；悬浮 / 原生 focusin / 点击打开，Esc 只关？号并回焦、点外关闭，风险不藏 tooltip；`StoryNodeDetail` 的 Esc 必须 `defaultPrevented` 让位。
+
 ### 世界设定层（World，★ 静态设定的唯一编辑源与生成数据源）
 
 事件溯源式世界建模器：`world_events`（append-only 事实源，11 种事件类型）+ `world_entities`/`world_locations`（parent_id 树）/`world_relations` 折叠推演，活舆图单画布（Leaflet+编年史时间轴）。**完整领域参考 `docs/agent/world.md`（编辑前必读）**，施工日志 `docs/incidents/world.md`。速查红线：
@@ -171,6 +204,7 @@ data/ logs/ .venv/
 - 时间轴持久化红线：视野窗口浮点年合法性只看日空间非空（**勿改回 start<end**）；`PATCH /books/{id}/timeline-view` 必须携带 `{cursor, range}` 全量快照；勿用 localStorage 存世界页状态。
 - 写作桥：`/world/scene-slice`（此刻切片）/`context-card`（情境浮卡）/`parse-event`（Alt+N 速记，**解析/落库分离红线**——只产草稿绝不落库）/`state-for-chapter/{id}`（在场推演）；光标派生场景 `active_scene.py`。
 - 真相层：`[private]/[public]/[hook]` 三段格式**冻结不动**；字段级分层 `field_layers` 五条消费线；因果图谱已退役但后端边表/CRUD 与 `/impact` 路由保留勿删。
+- 活舆图底图两条几何红线（2026-11-24）：① `project()` 只回答「点画在哪」，**闭合环不得在它取模之后做面积 / 简化 / 平滑**——跨画布边缘（140°W，阿拉斯加/育空）的环会被撕成两半，纹理掩膜与矢量线稿两个生成器同此一条（当天两处同时发病：假陆地横带 + 横穿画布的假直线）；② 图集之外是海、世界左右循环，3D 地形与矢量线稿的循环副本必须成对。判据见 `docs/agent/world.md`，事故见 `docs/incidents/world.md`。
 
 ### 文风页（Style）
 
@@ -218,7 +252,7 @@ data/ logs/ .venv/
 
 **启动时自动迁移**（非 Alembic）：`backend/database.py` 的 `MIGRATIONS` 列表定义增量列变更，`init_db()` 启动时自动补齐（SQLite 路径走 `db_sqlite/schema.py` 的 `init_db_sqlite`：建表+同源列迁移+legacy 数据迁移+种子化）。改 ORM 后须同步加 MIGRATIONS 条目，重启即应用。
 
-**书籍备份/还原闭环（2026-09-19，`services/book_archive/` 唯一权威）**：书架「备份 → 删除 → 还原」。`GET /books/{id}/backup` 导出单 JSON 文件（`.vellumabook`：34 张书籍级表全部行 + `data/world_images/{book_id}/` 底图 base64 + 6 个 jsonl 台账按书过滤——collab_events 是四个机制零件的数据源，必须随备份走）；`POST /books/restore` 还原（**原 ID 直复**：canon_nodes.ref_id 软关联与 world_intents.source_key 字符串内嵌 ID 按原 ID 存活，重映射即静默切断；同 ID 已存在 409 拒绝；台账滤旧再追加幂等）。`DELETE /books/{id}` 连带清理文件侧（底图目录/台账本书记录/章级 trace+prompt 日志）——不清理则「删→还原」后台账双份。不变量：①新增书籍级表必须进 `tables.py` 注册表（圈行谓词三类：直接 book_id/经 chapter/经 character），否则备份静默漏表；②导入逐表按 `sorted_tables` 拓扑序 flush（裸 FK 不进单元工作排序——relationship 缺失即乱序插炸外键）+ 自引用列两阶段回填（world_events.supersedes/world_locations.parent_id）；③embedding 走 b64f32 打包、仅 PG 回填（SQLite 方言向量列恒 NULL 契约）。
+**书籍备份/还原闭环（2026-09-19，`services/book_archive/` 唯一权威）**：书架「备份 → 删除 → 还原」。`GET /books/{id}/backup` 导出单 JSON 文件（`.vellumabook`：41 张书籍级表全部行（2026-11-21 起新增 setting_conversations；2026-11-27 起新增 story_graphs 五表） + `data/world_images/{book_id}/` 底图 base64 + 6 个 jsonl 台账按书过滤——collab_events 是四个机制零件的数据源，必须随备份走）；`POST /books/restore` 还原（**原 ID 直复**：canon_nodes.ref_id 软关联、world_intents.source_key 字符串内嵌 ID、Chapter HTML 里的 `data-story-node-id` 都按原 ID 存活，重映射即静默切断；同 ID 已存在 409 拒绝；台账滤旧再追加幂等）。`DELETE /books/{id}` 连带清理文件侧（底图目录/台账本书记录/章级 trace+prompt 日志/故事画布图级 trace）——不清理则「删→还原」后台账双份。不变量：①新增书籍级表必须进 `tables.py` 注册表（圈行谓词三类：直接 book_id/经 chapter/经 character），否则备份静默漏表；②导入逐表按 `sorted_tables` 拓扑序 flush（裸 FK 不进单元工作排序——relationship 缺失即乱序插炸外键）+ 自引用列两阶段回填（world_events.supersedes/world_locations.parent_id/story_nodes.parent_id）；③embedding 走 b64f32 打包、仅 PG 回填（SQLite 方言向量列恒 NULL 契约）。
 
 ⚠ **向量维度迁移破坏性**（仅 PG 路径）：启动时 `migrate_vector_dimension` 若 embedding 维度与库列不匹配会**删列重建**（清空全部向量数据）。切维度前注意。
 
@@ -230,7 +264,7 @@ data/ logs/ .venv/
 
 ### model_config.json（主要配置入口，已 gitignore）
 
-LLM/Embedding/代理实际配置来源（schema 见 `backend/core/model_config.py`）：`llm.reasoning`/`llm.creative`/可选 `llm.wash`/`embedding`/`deai`（见 docs/deai-integration.md）/`proxy`/可选 `presets`（模型配置预设）/可选 `prices`（价目节，零默认价）。除手动编辑外可通过前端「API」弹窗（`ApiSettingsModal.vue`，2026-09 UX 重构为左侧导航式：左栏六项导航——写作/分析模型分分区编辑 + 预设库独立分区 + 向量/deai/代理分区，底部连接测试）经 `GET/PUT /api/system/model-config` 读写（GET 只回掩码，PUT 留空 api_key 表保持）。LLM/代理保存即时生效，embedding 维度变更需重启。**embedding 已降级为专业级**：弹窗内独立导航分区（非常驻默认分区）；未配置时记忆流走结构化+词法默认路径（三层细节见 `docs/agent/nle-adf.md`「RAG / 记忆流」节）。⚠ **当前工作区副本含真实 API Key，勿提交或外发**。
+LLM/Embedding/代理实际配置来源（schema 见 `backend/core/model_config.py`）：`llm.reasoning`/`llm.creative`/可选 `llm.wash`/`embedding`/`deai`（见 docs/deai-integration.md）/`proxy`/可选 `presets`（模型配置预设）/可选 `prices`（价目节，零默认价）。除手动编辑外可通过前端顶栏「模型与 API」弹窗（`ApiSettingsModal.vue`）经 `GET/PUT /api/system/model-config` 读写（GET 只回掩码，PUT 留空 api_key 表保持）。弹窗结构（2026-11-28 第二轮重做，事故档案 `docs/incidents/settings-model-api.md`）：左栏三组「模型服务 / 连接预设 / 高级选项」；模型服务首屏是**双卡总览**（写作 / 分析各一张：模型名、厂商、配置 / Key / 测试 / 未保存四枚状态，点卡切换编辑对象，`components/api/modelSlotStatus.ts` 纯函数推导）；编辑区默认只露厂商、模型、API Key，服务地址 / 深度思考 / 厂商说明在「更多连接设置」里按需展开（地址出错自动展开）；测试结论落在对应卡上并绑定被测时的草稿版本（改动后只能显示「已变更待重测」，「有模型名」不算可用），页脚只剩一行摘要与测试 / 重置 / 取消 / 保存。`/system/test-model` 的 `model_info.reasoning_error / creative_error` 回传完整失败原文，前端按槽位归类成作者语言。LLM/代理保存即时生效，embedding 维度变更需重启。**embedding 已降级为专业级**：弹窗内独立导航分区（非常驻默认分区）；未配置时记忆流走结构化+词法默认路径（三层细节见 `docs/agent/nle-adf.md`「RAG / 记忆流」节）。⚠ **当前工作区副本含真实 API Key，勿提交或外发**。
 
 ### 环境变量（.env 可选，仅以下几个实际生效）
 
@@ -266,7 +300,7 @@ services/api/transport  ← 底层 HTTP
 
 ## 测试
 
-后端 pytest 1690 项（129 文件）+ 前端 vitest 434 项（50 文件）全绿（2026-10-14 基线，**测试怎么写/放哪/怎么跑/改码后更新哪些测试的唯一权威=`docs/testing-guide.md`**，含勿删清单与有意不测台账）。后端工作流测试均为纯算法/LLM-mock 单测（不连真实 LLM/DB）：`.venv\Scripts\python.exe -m pytest backend --ignore=backend/_deprecated -q`（必须 venv 解释器+排除归档）。GUI 测试证据截图不入库、一律本地留存。
+后端 pytest **2094 项**（2026-11-29 审查收口：地形无损 WebP 像素契约 +1；题材灵感调研与原创 / 单源换皮查重 +16；此前基线：故事画布 R1 两轮 +97、「模型与 API」重做 +1、交互减负期 +2）+ 前端 vitest **1019 项（118 文件）全绿**（2026-11-29 旧短篇退役 + 题材灵感调研新增 4 项 / 1 文件）（故事画布三轮 +89 / +12 文件、「模型与 API」重做 +22 / +2 文件；此前世界页 3D 全息投影装置批基线见 `docs/testing-guide.md`）。当前实测：后端全量 **2094**、前端 **1019/118**、vue-tsc、生产构建全绿；真实 Electron 新作入口 **12/12** + 题材灵感与原创性提示 **12/12**；真实 Electron（隔离数据目录 + mock 模型）：故事画布主旅程 39 项、第二轮 57 项 + 真实重启后 4 项、全键盘、视觉矩阵 8 项 × 缩放 1/1.5/2；交互减负 `run-editability.cjs` 43 项（逐字段保存 / 就地编辑 / 单屏无跳层 / 折叠与留空说明 / 生成阶段 / 键盘 / 窄窗明暗）；信息密度续修 48 项（三档宽度 / 正文首屏 / 对账与画面折叠 / 全宽抽屉）；中央聚焦 49 项（地图往返 / 单详情 Teleport / 实时批注零写 / 撤销保留 / 唯一主行动 / 窄窗明暗）；文案与作品类型 57 项（完整说明 / Esc 分层与回焦 / 原生 focusin / 短篇单篇与长篇分章切换）；「模型与 API」重做 31 项，证据 `data/acceptance/story-canvas-2026-11-27/` 本地留存。**测试怎么写/放哪/怎么跑/改码后更新哪些测试的唯一权威=`docs/testing-guide.md`**，含勿删清单与有意不测台账。后端工作流测试均为纯算法/LLM-mock 单测（不连真实 LLM/DB）：`.venv\Scripts\python.exe -m pytest backend --ignore=backend/_deprecated -q`（必须 venv 解释器+排除归档）。GUI 测试证据截图不入库、一律本地留存。
 
 - 前端 vitest **只收集 `src/**/__tests__/**`**——新测试文件必须放 `__tests__/` 目录，放别处会被静默跳过
 - ADF：`workflows/adf/` 下 `test_consistency_guard`/`test_beat_patcher`/`test_state_tracker`
@@ -287,6 +321,8 @@ services/api/transport  ← 底层 HTTP
 ## 安全
 
 - **API Key 全部来自 `model_config.json`**（gitignore），不读环境变量、不入库。日志不打印完整 Key。⚠ 当前工作区副本含真实可用 Key，勿提交/外发。
+- ⚠ `model_config.json` 的路径是 `PROJECT_ROOT` 口径（`backend/core/model_config.py: CONFIG_PATH`），**不随 `VELLUMA_DATA_DIR`**：隔离数据目录的验收后端若不把 `mc.CONFIG_PATH` 改到隔离目录，设置弹窗一保存就会写进真实配置（见 `docs/incidents/settings-model-api.md`）。
+- 错误文案出口：生成/画布类错误统一过 `frontend/src/shared/utils/errorText.ts`（`formatGenerationError(raw, { lane })` / `describeErrorText`），402 余额不足与 429 额度用尽是两条分支，禁止把 `APIStatusError`/`request_id` 原文直接上屏。
 - **CORS ⚠ 无条件** `allow_origins=["*"]` + `allow_credentials=True`（代码无环境区分），生产必须收紧为具体域名。
 
 ---

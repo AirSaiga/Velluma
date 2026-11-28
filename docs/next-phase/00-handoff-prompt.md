@@ -8,7 +8,7 @@
 # 任务：执行 Velluma「下一阶段」设计稿
 
 你是接手实施的工程师。本项目是 AI 辅助长篇小说写作桌面应用（FastAPI + Vue3 + Electron），
-仓库根 `D:\qoder\Velluma`。全部设计依据在 `docs/next-phase/`，先读该目录 `README.md` 索引，
+仓库根 `D:\Velluma`。全部设计依据在 `docs/next-phase/`，先读该目录 `README.md` 索引，
 再读本轮要实施的设计稿全文。**设计稿是范围边界：做它写的，不做它没写的；每份稿子都有
 「非目标」节，逐条遵守。**
 
