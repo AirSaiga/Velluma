@@ -341,13 +341,13 @@ watch(() => props.bookId, loadData)
 
 .plan-card {
   padding: 0.75rem;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
+  background: var(--surface-panel);
+  border: 1px solid color-mix(in srgb, var(--accent-500) 24%, var(--line-faint));
+  border-radius: var(--radius-md);
   margin-bottom: 0.75rem;
-  border-left: 3px solid var(--accent-500);
 }
 .plan-card.payoff-recommended {
-  border-left-color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--line-faint));
   background: var(--danger-bg);
 }
 .plan-head {

@@ -72,8 +72,13 @@ def project(lon: float, lat: float) -> tuple[float, float]:
     return (r + 180.0) / 360.0 * W, (90.0 - lat) / 180.0 * H
 
 
-def simplify(points: list[tuple[float, float]], tol: float) -> list[tuple[float, float]]:
-    """Douglas-Peucker（迭代栈实现，避免长海岸线递归爆栈）。"""
+def simplify(points: list[tuple[float, float]], tol: float, max_seg: float = 60.0) -> list[tuple[float, float]]:
+    """Douglas-Peucker（迭代栈实现，避免长海岸线递归爆栈）+ 最大段长约束（保险，不是假直线的主因）。
+
+    ⚠ 2026-11-24「横穿画布的假直线」的真正成因是环被画布边缘撕开后在裂口处补弦（见 unwrap_ring），
+    并非 DP 把平直海岸压成了一条线。max_seg 留作保险：相邻保留点距离 > max_seg 时，
+    无论偏差多小都保留离弦最远的点，免得长直海岸被压成两点一线。
+    """
 
     def seg_dist(p, a, b) -> float:
         dx, dy = b[0] - a[0], b[1] - a[1]
@@ -94,7 +99,9 @@ def simplify(points: list[tuple[float, float]], tol: float) -> list[tuple[float,
             d = seg_dist(points[i], points[lo], points[hi])
             if d > best_d:
                 best_i, best_d = i, d
-        if best_d > tol:
+        seg_len = math.hypot(points[hi][0] - points[lo][0], points[hi][1] - points[lo][1])
+        # 偏差超容差，或这段太长（可能是被压平的长海岸）→ 都必须在中间留点
+        if best_d > tol or seg_len > max_seg:
             keep[best_i] = True
             stack.append((lo, best_i))
             stack.append((best_i, hi))
@@ -111,31 +118,145 @@ def ring_metrics(pts: list[tuple[float, float]]) -> tuple[float, float, float]:
     return abs(s) / 2.0, max(xs) - min(xs), max(ys) - min(ys)
 
 
+def chaikin(pts: list[tuple[float, float]], iterations: int = 2) -> list[tuple[float, float]]:
+    """Chaikin 切角平滑（闭合环）。
+
+    为什么需要它（2026-11-24 调研）：Douglas-Peucker 只删点、不改变形状，删完仍是尖角——
+    实测海岸线中位转角 79.5°、44% 拐角 >90°，放大后是一团亚像素锯齿，无论怎么调色都不柔。
+    Chaikin 把每个顶点替换为相邻两边上的两个 1/4 点，尖角被切成圆滑过渡，且保凸、不产生自交。
+    """
+    for _ in range(iterations):
+        if len(pts) < 3:
+            return pts
+        out: list[tuple[float, float]] = []
+        n = len(pts)
+        for i in range(n):
+            p0, p1 = pts[i], pts[(i + 1) % n]
+            out.append((0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]))
+            out.append((0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]))
+        pts = out
+    return pts
+
+
+def chaikin_open(pts: list[tuple[float, float]], iterations: int = 2) -> list[tuple[float, float]]:
+    """Chaikin 切角平滑（开曲线，河流/国界用）：首尾端点保留，不闭环。"""
+    for _ in range(iterations):
+        if len(pts) < 3:
+            return pts
+        out: list[tuple[float, float]] = [pts[0]]
+        for i in range(len(pts) - 1):
+            p0, p1 = pts[i], pts[i + 1]
+            out.append((0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1]))
+            out.append((0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1]))
+        out.append(pts[-1])
+        pts = out
+    return pts
+
+
+def is_speck(pts: list[tuple[float, float]], min_area: float, min_extent: float) -> bool:
+    """碎屑判定：面积太小，或 bbox 两个方向都太小（细长的岛链碎屑靠 area 漏，靠 extent 补）。"""
+    area, bw, bh = ring_metrics(pts)
+    return area < min_area or (bw < min_extent and bh < min_extent)
+
+
+# 碎屑阈值（svg 单位，画布 1000×500）。首版 area<1.4 / extent<2.2 放过了大量 2 单位的锯齿麻花岛；
+# 调研实测 18.6% 线段 <1 单位。按「放大 2 档后 1 单位 ≈ 2px」算，<4 单位的环放大后不足 8px，
+# 看不清形状只剩锯齿，不如不要。
+SPECK_MIN_AREA = 4.0
+SPECK_MIN_EXTENT = 4.0
+
+
 def fmt(v: float) -> str:
     """1 位小数、去尾零——路径体积第一道闸。"""
     s = f"{v:.1f}"
     return s[:-2] if s.endswith(".0") else s
 
 
-def path_d(pts: list[tuple[float, float]], close: bool) -> list[str]:
-    """坐标对 → 'M x,y x,y x,y …'（M 后隐式 L）。跨 180° 的跳变断开成新子路径。"""
+def split_antimeridian(pts: list[tuple[float, float]]) -> list[list[tuple[float, float]]]:
+    """按画布边缘跳变（相邻 x 差 > 300）把一条**开曲线**坐标序列断成若干段（河流/国界用）。
+
+    ⚠ 必须在 Chaikin 平滑之前调用：平滑会把跳变两侧的两个远点（如 x=980 与 x=15）插值出中间点，
+    等事后再断行时相邻点已经「连续」，断不开了。
+    闭合环不走这里——环裁开就填不满，见 unwrap_ring() / ring_pieces()。
+    """
     segments: list[list[tuple[float, float]]] = []
     cur: list[tuple[float, float]] = []
     px: float | None = None
     for x, y in pts:
-        if px is not None and abs(x - px) > 300:  # 反经线跳变
+        if px is not None and abs(x - px) > 300:
             segments.append(cur)
             cur = []
         cur.append((x, y))
         px = x
     if cur:
         segments.append(cur)
+    return [s for s in segments if len(s) >= 2]
+
+
+def path_d(pts: list[tuple[float, float]], close: bool) -> list[str]:
+    """坐标对 → 'M x,y x,y x,y …'（M 后隐式 L）。跨画布边缘的跳变断开成新子路径。"""
     out: list[str] = []
-    for seg in segments:
+    for seg in split_antimeridian(pts):
         if len(seg) < 2:
             continue
         d = "M" + " ".join(f"{fmt(x)},{fmt(y)}" for x, y in seg)
         out.append(d + "Z" if close else d)
+    return out
+
+
+def unwrap_ring(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """把 project() 折返到 [0, W) 的环还原成连续坐标：跨画布边缘时整体 ±W。
+
+    ⚠ 面积、简化、平滑这些「多边形类」处理都必须在连续坐标上做。project() 只回答「点画在哪」，
+    它的取模会把跨过画布边缘（140°W）的环撕成两半——在撕开的环上做闭合平滑，Chaikin 会在裂口处
+    沿弦插值出一串点，成了一条横穿画布的假直线（2026-11-24 事故：美洲环在 59.7°N 与 69.6°N 各一条，
+    立体档首屏与缩小视图都看得见；当日连修三轮——加 max_seg、河流先断行——都没碰到这里）。
+    """
+    out = [pts[0]]
+    for x, y in pts[1:]:
+        while x - out[-1][0] > W / 2:
+            x -= W
+        while x - out[-1][0] < -W / 2:
+            x += W
+        out.append((x, y))
+    return out
+
+
+def clip_ring(pts: list[tuple[float, float]], x_min: float, x_max: float) -> list[tuple[float, float]]:
+    """Sutherland–Hodgman：把闭合环裁进竖直条带 [x_min, x_max]（首尾按闭合处理）。"""
+
+    def clip_edge(poly: list[tuple[float, float]], keep_low: bool, x: float) -> list[tuple[float, float]]:
+        out: list[tuple[float, float]] = []
+        for i in range(len(poly)):
+            a, b = poly[i], poly[(i + 1) % len(poly)]
+            inside_a = a[0] >= x if keep_low else a[0] <= x
+            inside_b = b[0] >= x if keep_low else b[0] <= x
+            if inside_a:
+                out.append(a)
+            if inside_a != inside_b:
+                t = (x - a[0]) / (b[0] - a[0])
+                out.append((x, a[1] + t * (b[1] - a[1])))
+        return out
+
+    poly = clip_edge(pts, True, x_min)
+    return clip_edge(poly, False, x_max) if poly else poly
+
+
+def ring_pieces(pts: list[tuple[float, float]], close: bool = True) -> list[str]:
+    """连续坐标的环 → 落在画布里的 path 数据。
+
+    不跨画布边缘的环原样输出。跨边缘的环（实际只有美洲大陆）按周期复制、各自裁进画布：两片在图缘
+    首尾相接，拼回完整的大陆。裁口取在 viewBox 外 0.5 单位——闭合边落在 SVG 视口之外描不到画内，
+    填充仍铺到图缘。
+    """
+    xs = [p[0] for p in pts]
+    if min(xs) >= 0 and max(xs) <= W:
+        return path_d(pts, close)
+    out: list[str] = []
+    for k in range(math.floor(min(xs) / W), math.floor(max(xs) / W) + 1):
+        piece = clip_ring([(x - k * W, y) for x, y in pts], -0.5, W + 0.5)
+        if len(piece) >= 3:
+            out.extend(path_d(piece, close))
     return out
 
 
@@ -161,43 +282,79 @@ def load(name: str, data_dir: Path) -> dict:
         return json.load(f)
 
 
+def dateline_run(ring: list[tuple[float, float]]) -> tuple[int, int] | None:
+    """源数据在 180° 经线上切环时留下的连续点段，返回 (首下标, 末下标)；没有则返回 None。
+
+    Natural Earth 把跨日期线的陆地切成两片，每片沿 180° 各留一条直边——有的是单独一条长边
+    （欧亚大陆一侧），有的是一串共线小段（楚科奇一侧、弗兰格尔岛、斐济）。判据必须是
+    「整段连续点」而不是「一条恰好等于 180° 的边」，否则串里只剩第一段被摘掉，其余照样被描出来。
+    """
+    on_line = [abs(lon) >= 179.9999 for lon, _ in ring]
+    count = len(ring)
+    off = next((i for i in range(count) if not on_line[i]), None)
+    if off is None:
+        return None
+    i = off
+    while not (on_line[i] and not on_line[(i - 1) % count]):
+        i = (i + 1) % count
+        if i == off:
+            return None
+    j = i
+    while on_line[(j + 1) % count]:
+        j = (j + 1) % count
+    return i, j
+
+
 def build_land(gj: dict, tol: float) -> list[str]:
-    """海岸线：全部陆地环合并成一条 path（Antarctica 摘除——南缘走手绘虚影）。"""
+    """海岸线：全部陆地环合并成一条 path（Antarctica 摘除——南缘走手绘虚影）。
+
+    顺序：还原成连续坐标 → 过滤碎屑 → Douglas-Peucker 删点 → 再过滤（简化可能让环退化）
+    → Chaikin 切角 → 裁回画布。⚠ 第一步不能省，见 unwrap_ring()。
+    """
     subs: list[str] = []
     for ft in gj["features"]:
         for ring in iter_rings(ft["geometry"]):
-            lons = [p[0] for p in ring]
             lats = [p[1] for p in ring]
             if sum(lats) / len(lats) < -63.0:  # 南极大陆及其陆缘
                 continue
-            pts = [project(lo, la) for lo, la in ring]
-            area, bw, bh = ring_metrics(pts)
-            if bw < 2.2 and bh < 2.2 or area < 1.4:  # 不可见碎屑
+            pts = unwrap_ring([project(lo, la) for lo, la in ring])
+            # 源数据在 180° 处把陆地切成两片时留下的直边：把环从这一段处展开成开曲线。
+            # SVG 填充对开路径按闭合处理（手绘档照常填满），描边却不再沿它画——否则日期线上会多出
+            # 一道穿过陆地的假海岸线（与画布边缘的裂口补弦是同一类毛病）。
+            run = dateline_run(ring)
+            if run is not None:
+                pts = pts[run[1] + 1:] + pts[:run[0] + 1]
+            if is_speck(pts, SPECK_MIN_AREA, SPECK_MIN_EXTENT):
                 continue
             pts = simplify(pts, tol)
-            subs.extend(path_d(pts, close=True))
+            if len(pts) < 3 or is_speck(pts, SPECK_MIN_AREA, SPECK_MIN_EXTENT):
+                continue
+            pts = chaikin_open(pts, 2) if run is not None else chaikin(pts, 2)
+            subs.extend(ring_pieces(pts, close=run is None))
     return subs
 
 
 def build_lakes(gj: dict, tol: float) -> list[str]:
-    """内陆水体轮廓（里海/五大湖/贝加尔……），只留看得见的。"""
+    """内陆水体轮廓（里海/五大湖/贝加尔……），只留看得见的。与海岸线同样走连续坐标 + 过滤碎屑 + 切角。"""
     subs: list[str] = []
     for ft in gj["features"]:
         p = ft["properties"]
         if (p.get("scalerank") or 0) > 1:  # 小湖群留给地名层去写
             continue
         for ring in iter_rings(ft["geometry"]):
-            pts = [project(lo, la) for lo, la in ring]
-            area, bw, bh = ring_metrics(pts)
-            if area < 1.6 or bw < 2.4:
+            pts = unwrap_ring([project(lo, la) for lo, la in ring])
+            if is_speck(pts, SPECK_MIN_AREA * 0.5, SPECK_MIN_EXTENT * 0.6):
                 continue
             pts = simplify(pts, tol)
-            subs.extend(path_d(pts, close=True))
+            if len(pts) < 3 or is_speck(pts, SPECK_MIN_AREA * 0.5, SPECK_MIN_EXTENT * 0.6):
+                continue
+            pts = chaikin(pts, 2)
+            subs.extend(ring_pieces(pts, close=True))
     return subs
 
 
 def build_rivers(gj: dict, tol: float) -> list[str]:
-    """大河细线：scalerank ≤ 3 的干流（尼罗河/亚马逊/长江这一级 + 次级大河）。"""
+    """大河细线：scalerank ≤ 3 的干流（尼罗河/亚马逊/长江这一级 + 次级大河）。开曲线，只切角不闭环。"""
     subs: list[str] = []
     for ft in gj["features"]:
         p = ft["properties"]
@@ -210,7 +367,9 @@ def build_rivers(gj: dict, tol: float) -> list[str]:
             if math.hypot(max(xs) - min(xs), max(ys) - min(ys)) < 14:  # 短支流
                 continue
             pts = simplify(pts, tol)
-            subs.extend(path_d(pts, close=False))
+            # 先按反经线断行，再逐段切角——顺序反了会插值出横穿地图的假直线
+            for seg in split_antimeridian(pts):
+                subs.extend(path_d(chaikin_open(seg, 2), close=False))
     return subs
 
 

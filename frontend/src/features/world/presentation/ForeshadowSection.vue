@@ -329,7 +329,7 @@ function anchorText(f: Foreshadow): string {
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 
 .fs-add-btn:hover {

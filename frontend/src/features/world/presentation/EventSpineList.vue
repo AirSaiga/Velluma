@@ -24,6 +24,8 @@ const emit = defineEmits<{
   focus: [ev: WorldEvent]
   edit: [ev: WorldEvent]
   delete: [ev: WorldEvent]
+  /** 排先后（18 期 M1 低频入口）：与另一事件记下先后顺序，不动日期与内容 */
+  order: [ev: WorldEvent]
 }>()
 
 const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
@@ -77,6 +79,9 @@ const groups = computed<SpineGroup[]>(() => {
             <div v-if="eventNote(ev.note)" class="esp-note">{{ eventNote(ev.note) }}</div>
           </div>
           <div class="esp-actions">
+            <button class="esp-act esp-act--text" title="排先后：记下这件事在另一事件之前还是之后" @click.stop="emit('order', ev)">
+              排先后
+            </button>
             <button class="esp-act" title="编辑" @click.stop="emit('edit', ev)">
               <Icon name="pencil" :size="13" />
             </button>
@@ -217,11 +222,19 @@ const groups = computed<SpineGroup[]>(() => {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .esp-act:hover {
   background: var(--state-hover);
   color: var(--text-primary);
+}
+/* 「排先后」是带文字的低频动作：按内容定宽，不挤进 24px 图标钮（工具条文字钮同教训） */
+.esp-act--text {
+  width: auto;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  font-family: inherit;
+  white-space: nowrap;
 }
 .esp-act--danger {
   opacity: 0.45; /* 破坏性操作常态低显（02 期 §8 H1 规则三） */

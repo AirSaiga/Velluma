@@ -29,10 +29,12 @@
     "@tiptap/starter-kit": "^2.24.0",
     "@tiptap/vue-3": "^2.24.0",
     "@types/leaflet": "^1.9.22",
+    "@types/three": "^0.187.0",
     "leaflet": "^1.9.4",
     "markdown-it": "^14.3.0",
     "pinyin-pro": "^3.29.3",
     "splitpanes": "^4.0.4",
+    "three": "^0.187.0",
     "vue": "^3.4.15",
     "vue-router": "^4.6.4"
   },

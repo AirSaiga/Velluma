@@ -26,6 +26,7 @@ import {
 } from '../engine/fieldLayers'
 import { formatTime } from '../engine/timeFormat'
 import { eventDisplayName } from '../engine/eventTemplates'
+import { eventInvolvesEntity } from '../engine/eventAssociations'
 import { vAutogrow } from './autogrow'
 import type { WorldEntity, WorldEvent, EventType } from '../engine/types'
 
@@ -265,15 +266,7 @@ const chronicle = computed(() => {
   if (!entity.value) return []
   const id = entity.value.id
   return [...events.value]
-    .filter(
-      (ev) =>
-        ev.participant_ids?.includes(id) ||
-        ev.faction_ids?.includes(id) ||
-        ev.payload?.character_id === id ||
-        (Array.isArray(ev.payload?.character_ids) && ev.payload.character_ids.includes(id)) ||
-        ev.payload?.faction_id === id ||
-        ev.payload?.target_id === id,
-    )
+    .filter((ev) => eventInvolvesEntity(ev, id))
     .sort((a, b) => a.time_start - b.time_start)
     .slice(-8)
     .reverse()
@@ -579,10 +572,10 @@ const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
   z-index: 700;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas);
+  background: var(--surface-panel);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-lg);
-  box-shadow: -4px 0 0 -1px var(--paper-edge), var(--shadow-lg); /* 04 §A2-3 纸叠影 */
+  box-shadow: var(--shadow-lg);
   padding: 16px;
   overflow-y: auto;
   font-size: var(--text-sm);
@@ -591,11 +584,11 @@ const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
   width: 8px;
 }
 .edd::-webkit-scrollbar-thumb {
-  background: rgba(120, 95, 50, 0.22);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-xs);
 }
 .edd::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 95, 50, 0.38);
+  background: var(--scrollbar-thumb-hover);
 }
 .edd::-webkit-scrollbar-track {
   background: transparent;
@@ -717,7 +710,7 @@ const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
   background: var(--bg-canvas);
   cursor: pointer;
   padding: 0;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .edd-imp-dot:hover {
   transform: scale(1.25);
@@ -983,7 +976,7 @@ const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .edd-chron-item:hover {
   border-color: var(--accent-500);
@@ -1018,7 +1011,7 @@ const eventLabel = (ev: WorldEvent) => eventDisplayName(ev)
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .edd-act:hover {
   border-color: var(--accent-500);

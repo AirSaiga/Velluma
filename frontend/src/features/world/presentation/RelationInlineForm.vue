@@ -241,7 +241,7 @@ async function remove() {
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .rif-type:hover {
   border-color: var(--accent-500);
@@ -300,7 +300,7 @@ async function remove() {
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .rif-seg-btn.active {
   border-color: var(--accent-500);
@@ -334,7 +334,7 @@ async function remove() {
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .rif-btn:hover:not(:disabled) {
   border-color: var(--accent-500);

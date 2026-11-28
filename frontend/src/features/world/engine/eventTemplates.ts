@@ -112,14 +112,14 @@ export const EVENT_TEMPLATES: EventTemplate[] = [
 
 /** 事件类型 → 显示色（地图 marker / 模板选择器小圆点用） */
 export const EVENT_TYPE_COLOR: Record<string, string> = {
-  birth: '#34d399',
+  birth: '#3b82f6',
   death: '#6b7280',
   move: '#60a5fa',
   battle: '#ef4444',
   territory_change: '#a855f7',
-  found: '#10b981',
+  found: '#2563eb',
   destroy: '#9ca3af',
-  alliance: '#22c55e',
+  alliance: '#1d4ed8',
   war_declare: '#dc2626',
   coronation: '#f59e0b',
   custom: '#94a3b8',

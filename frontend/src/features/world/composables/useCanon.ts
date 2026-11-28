@@ -184,7 +184,7 @@ export const NODE_TYPE_COLORS: Record<CanonNodeType, string> = {
   character: '#4f46e5', // 靛蓝
   event: '#0891b2',     // 青蓝
   object: '#ca8a04',    // 土黄
-  place: '#16a34a',     // 绿
+  place: '#2563eb',     // 蓝
   hook: '#7c3aed',      // 紫（对齐伏笔账本语义色）
 }
 
@@ -202,8 +202,8 @@ export const EDGE_TYPE_COLORS: Record<string, string> = {
   before: '#6b7280',
   hints: '#a78bfa',
   setups: '#7c3aed',
-  callbacks: '#059669',
-  echoes: '#0d9488',
+  callbacks: '#3b82f6',
+  echoes: '#0284c7',
 }
 
 /** 表里三态的用户语言（拍板 2026-08-17：三态直切，不用推导制） */

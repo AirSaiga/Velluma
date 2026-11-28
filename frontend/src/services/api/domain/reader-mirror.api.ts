@@ -100,7 +100,7 @@ export const EXPECTATION_STATUS_LABELS: Record<ExpectationStatus, string> = {
 export const EXPECTATION_STATUS_COLORS: Record<ExpectationStatus, string> = {
   setup: '#94a3b8',
   accumulating: '#f59e0b',
-  payoff: '#10b981',
+  payoff: '#3b82f6',
   subverted: '#8b5cf6',
   dropped: '#6b7280',
 }

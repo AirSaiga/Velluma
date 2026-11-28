@@ -325,7 +325,7 @@ onUnmounted(() => {
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-2) var(--ease-out);
+  transition: border-color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
 }
 
 .wv-btn:hover {
@@ -396,7 +396,7 @@ onUnmounted(() => {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   font-family: inherit;
-  transition: all var(--dur-3) var(--ease-out);
+  transition: border-color var(--dur-3) var(--ease-out), background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 .item-title-input:focus {
@@ -416,7 +416,7 @@ onUnmounted(() => {
   font-family: inherit;
   resize: vertical;
   min-height: 72px;
-  transition: all var(--dur-3) var(--ease-out);
+  transition: border-color var(--dur-3) var(--ease-out), background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 .item-content-textarea:focus {
@@ -442,7 +442,7 @@ onUnmounted(() => {
   border: none;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-3) var(--ease-out);
+  transition: border-color var(--dur-3) var(--ease-out), background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 .action-btn.danger:hover {
@@ -469,7 +469,7 @@ onUnmounted(() => {
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all var(--dur-3) var(--ease-out);
+  transition: border-color var(--dur-3) var(--ease-out), background-color var(--dur-3) var(--ease-out), color var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out), opacity var(--dur-3) var(--ease-out);
 }
 
 .save-btn.has-changes {

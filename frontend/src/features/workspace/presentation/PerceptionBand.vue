@@ -486,9 +486,9 @@ function forwardWheel(e: WheelEvent) {
   top: 0;
   bottom: 0;
   width: 232px;
-  background: var(--bg-secondary);
+  background: var(--surface-panel);
   border-right: 1px solid var(--line-faint);
-  box-shadow: 12px 0 0 -1px var(--paper-edge), var(--shadow-lg); /* 04 §A2-3 覆态读卡同款纸叠影 */
+  box-shadow: 16px 0 40px rgba(15, 23, 42, 0.09);
   overflow: hidden;
   cursor: default;
   pointer-events: auto;

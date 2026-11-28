@@ -22,7 +22,7 @@ const typeLabel: Record<string, string> = {
 const typeColor: Record<string, string> = {
   character: 'var(--warn)',
   faction: '#a855f7',
-  asset: '#10b981',
+  asset: '#3b82f6',
 }
 
 // 双击改名
@@ -82,17 +82,17 @@ function save() {
   gap: 8px;
   padding: 5px 8px;
   min-height: 32px;
-  background: var(--bg-canvas);
+  background: var(--surface-card);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-lg);
-  transition: all 0.15s ease-out;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out, color 0.15s ease-out, box-shadow 0.15s ease-out, opacity 0.15s ease-out;
 }
 .entity-card.ec-clickable {
   cursor: pointer;
 }
 .entity-card:hover {
-  border-color: var(--accent-500);
-  box-shadow: var(--elev-2-shadow);
+  border-color: color-mix(in srgb, var(--accent-500) 36%, transparent);
+  box-shadow: var(--shadow-sm);
 }
 .ec-dot {
   width: 8px;
@@ -148,7 +148,7 @@ function save() {
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
   flex-shrink: 0;
 }
 /* 02 期 §8 H2：破坏性操作常态 45% 低显 + focus-within 键盘对等（hover/focus 升全亮） */

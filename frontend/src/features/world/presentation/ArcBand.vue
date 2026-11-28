@@ -224,7 +224,7 @@ watch(
   stroke-width: 3.5;
 }
 .wab-arc--open {
-  stroke: #a855f7;
+  stroke: var(--accent-500);
   opacity: 0.85;
   stroke-dasharray: 5 3;
 }
@@ -234,36 +234,26 @@ watch(
 }
 .wab-tail {
   font-size: var(--text-xs);
-  fill: #a855f7;
+  fill: var(--accent-500);
   opacity: 0.8;
   cursor: pointer;
-  animation: wab-tail-pulse 2s ease-in-out infinite;
-}
-@keyframes wab-tail-pulse {
-  50% {
-    opacity: 0.35;
-  }
+  /* M4 §2.2：常驻「悬空」尾标脉冲已移除（装饰循环）——静态标识；
+     悬空态本身已由虚线弧（wab-arc--open）承载语义 */
 }
 /* 回收瞬间金光（一次性） */
 .wab-arc--flash {
-  stroke: #c9a227;
+  stroke: var(--accent-500);
   stroke-width: 3.5;
   stroke-dasharray: none;
   animation: wab-flash 1.2s ease-out forwards;
 }
 @keyframes wab-flash {
-  0% {
-    filter: drop-shadow(0 0 0 rgba(201, 162, 39, 0));
-  }
-  25% {
-    filter: drop-shadow(0 0 6px rgba(201, 162, 39, 0.9));
-  }
-  100% {
-    filter: drop-shadow(0 0 0 rgba(201, 162, 39, 0));
-  }
+  0% { filter: drop-shadow(0 0 0 transparent); }
+  25% { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent-500) 75%, transparent)); }
+  100% { filter: drop-shadow(0 0 0 transparent); }
 }
 .wab-handle {
-  fill: #a855f7;
+  fill: var(--accent-500);
   stroke: var(--bg-canvas);
   stroke-width: 1.5;
   cursor: ew-resize;

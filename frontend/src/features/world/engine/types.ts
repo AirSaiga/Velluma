@@ -86,6 +86,14 @@ export interface WorldLocation {
   tags: string[]
 }
 
+/**
+ * 叙事时间精度（docs/next-phase/18-temporal-constraints-input.md §4.4）：
+ * - exact=明确一天（time_end == time_start）；interval=一段时期（time_end >= time_start）；
+ * - null/缺省=存量默认（不迁移、不强制改写）；unknown=存量「日期不详」——只读，本版无新建入口。
+ * 写入只接受 null | exact | interval；响应如实返回存量值。
+ */
+export type EventTimePrecision = 'exact' | 'interval'
+
 export interface WorldEvent {
   id: string
   book_id: string
@@ -93,6 +101,8 @@ export interface WorldEvent {
   event_type: EventType
   time_start: Timestamp
   time_end: Timestamp
+  /** 叙事时间精度：存量可能有 'unknown' 等只读值，消费方按 EventTimePrecision | 'unknown' | null 兜底 */
+  time_precision?: EventTimePrecision | 'unknown' | string | null
   location_id: string | null
   participant_ids: string[]
   faction_ids: string[]

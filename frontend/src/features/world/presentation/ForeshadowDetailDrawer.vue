@@ -297,10 +297,10 @@ async function remove() {
   z-index: 700;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas);
+  background: var(--surface-panel);
   border: 1px solid var(--line-faint);
   border-radius: var(--radius-lg);
-  box-shadow: -4px 0 0 -1px var(--paper-edge), var(--shadow-lg); /* 04 §A2-3 纸叠影 */
+  box-shadow: var(--shadow-lg);
   padding: 16px;
   overflow-y: auto;
   font-size: var(--text-sm);
@@ -309,11 +309,11 @@ async function remove() {
   width: 8px;
 }
 .fdd::-webkit-scrollbar-thumb {
-  background: rgba(120, 95, 50, 0.22);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-xs);
 }
 .fdd::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 95, 50, 0.38);
+  background: var(--scrollbar-thumb-hover);
 }
 .fdd::-webkit-scrollbar-track {
   background: transparent;
@@ -534,7 +534,7 @@ async function remove() {
   font-size: var(--text-xs);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 
 .fdd-act:hover {

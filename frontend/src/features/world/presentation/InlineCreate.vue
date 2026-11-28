@@ -125,7 +125,7 @@ async function submit() {
   background: color-mix(in srgb, var(--accent-500) 5%, transparent);
   color: var(--accent-500);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .ic-btn:hover {
   background: color-mix(in srgb, var(--accent-500) 14%, transparent);

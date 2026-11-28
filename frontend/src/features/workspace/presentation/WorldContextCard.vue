@@ -5,6 +5,7 @@ import { worldApi } from '../../../services/api/domain/world.api'
 import type { ContextCard } from '../../../services/api/domain/world.api'
 import { formatTime } from '../../world/engine/timeFormat'
 import { eventDisplayName } from '../../world/engine/eventTemplates'
+import { useFloatingLayer } from '../../../composables/useFloatingLayer'
 
 /**
  * 情境浮卡（docs/world-writing-bridge.md W2 查询闭环）。
@@ -19,6 +20,7 @@ const props = defineProps<{
   chapterId: string
   x: number
   y: number
+  anchor?: () => { x: number; y: number } | null
   keyword: string
   entityId?: string | null
   entityKind?: 'character' | 'asset' | null
@@ -30,8 +32,40 @@ const router = useRouter()
 const card = ref<ContextCard | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 
-onMounted(async () => {
+// ---- 浮层几何（M6A：useFloatingLayer 实际尺寸 + 钳位/翻转/maxHeight/跟随）----
+// 锚=载荷坐标点；尺寸由 ResizeObserver 实测（宽 280 定宽，高随编年史行数变）。
+// 卡体挂载即视为 open（关闭由父级 v-if 卸载），resize/scroll 随监听重算。
+const cardOpen = ref(true)
+const cardSize = ref({ width: 280, height: 160 })
+let cardResizeObserver: ResizeObserver | null = null
+
+const { pos, maxHeight } = useFloatingLayer({
+  open: cardOpen,
+  anchor: () => props.anchor?.() ?? { x: props.x, y: props.y },
+  size: cardSize,
+  placement: { prefer: 'below', flip: true, align: 'start', gap: 10, margin: 8 },
+})
+
+onMounted(() => {
   document.addEventListener('pointerdown', onOutsidePress, true)
+  // 尺寸实测：首帧 + 编年史异步灌入后高度变化都会触发 ResizeObserver 重算
+  if (rootRef.value && typeof ResizeObserver !== 'undefined') {
+    cardSize.value = { width: rootRef.value.offsetWidth, height: rootRef.value.offsetHeight }
+    cardResizeObserver = new ResizeObserver((entries) => {
+      const last = entries[entries.length - 1]?.contentRect
+      if (last) cardSize.value = { width: last.width, height: last.height }
+    })
+    cardResizeObserver.observe(rootRef.value)
+  }
+  void loadCard()
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onOutsidePress, true)
+  cardResizeObserver?.disconnect()
+  cardResizeObserver = null
+})
+
+async function loadCard() {
   try {
     card.value = await worldApi.getContextCard(props.bookId, props.chapterId, {
       name: props.keyword,
@@ -41,23 +75,13 @@ onMounted(async () => {
     // 未解析到（404）或网络失败：静默缺席
     emit('close')
   }
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onOutsidePress, true)
-})
+}
 
 function onOutsidePress(e: PointerEvent) {
   if (rootRef.value && e.target instanceof Node && !rootRef.value.contains(e.target)) {
     emit('close')
   }
 }
-
-/** 视口内钳位（宽 ~280，高估 260） */
-const pos = computed(() => {
-  const left = Math.min(Math.max(8, props.x), Math.max(8, window.innerWidth - 292))
-  const top = Math.min(Math.max(8, props.y), Math.max(8, window.innerHeight - 268))
-  return { left, top }
-})
 
 const KIND_BADGES: Record<string, string> = {
   character: '角色',
@@ -119,7 +143,11 @@ function quickNote() {
     <div
       ref="rootRef"
       class="wctx-card elev-2"
-      :style="{ left: pos.left + 'px', top: pos.top + 'px' }"
+      :style="{
+        left: pos.left + 'px',
+        top: pos.top + 'px',
+        maxHeight: maxHeight !== null ? maxHeight + 'px' : undefined,
+      }"
       @pointerdown.prevent
     >
       <template v-if="card">
@@ -150,37 +178,46 @@ function quickNote() {
 </template>
 
 <style scoped>
+/* ==== Studio 森林工作壳：情境浮卡（teleport 到 body，自带令牌块）====
+ * 冷白实底 + 细线小圆角 + 轻影（撤毛玻璃重影）；徽章=绿 tint 实信息 chip，
+ * 编年史=凹面井行 + 细线分隔，动作钮=细线幽灵。浮层几何/钳位逻辑不动。 */
 .wctx-card {
   position: fixed;
-  z-index: var(--z-pop); /* 归表：光标跟随带（原 90 表外值） */
+  z-index: var(--z-pop);
   width: 280px;
   max-width: calc(100vw - 16px);
-  background: var(--surface-veil); /* 06-modern §6.2：z-pop 级毛玻璃浮卡 */
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--surface-card);
   border-radius: var(--radius-md);
-  box-shadow: var(--elev-2-shadow);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 20px rgba(15, 23, 42, 0.08);
   border: 1px solid var(--line-faint);
-  padding: 0.6rem 0.7rem;
+  padding: 0.65rem 0.75rem;
   font-size: 0.78rem;
   color: var(--text-primary);
+  /* M6A：视口不足时按 useFloatingLayer 给的 maxHeight 截断，卡内容内部滚动 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .wctx-head {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--line-faint);
 }
 .wctx-badge {
   flex-shrink: 0;
   font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--accent-500);
-  border: 1px solid var(--accent-500);
-  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-500) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-500) 26%, transparent);
+  border-radius: var(--radius-xs);
   padding: 0.05rem 0.4rem;
 }
 .wctx-badge.loc {
-  color: var(--text-muted);
-  border-color: var(--border-color);
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: var(--line-faint);
 }
 .wctx-name {
   font-weight: 600;
@@ -197,11 +234,16 @@ function quickNote() {
   cursor: pointer;
   line-height: 1;
   padding: 0 0.15rem;
+  border-radius: var(--radius-xs);
+}
+.wctx-close:hover {
+  color: var(--text-primary);
 }
 .wctx-state {
-  margin-top: 0.4rem;
+  margin-top: 0.45rem;
   color: var(--accent-500);
   font-size: var(--text-xs);
+  font-weight: 500;
 }
 .wctx-intro {
   margin-top: 0.35rem;
@@ -210,12 +252,16 @@ function quickNote() {
   line-height: 1.5;
 }
 .wctx-chronicle {
-  margin-top: 0.5rem;
-  border-top: 1px dashed var(--border-color);
-  padding-top: 0.4rem;
+  margin-top: 0.55rem;
+  padding: 0.4rem 0.45rem;
+  background: color-mix(in srgb, var(--surface-well) 55%, transparent);
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-sm);
 }
 .wctx-chronicle-title {
   font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.1em;
   color: var(--text-muted);
   margin-bottom: 0.25rem;
 }
@@ -224,7 +270,10 @@ function quickNote() {
   align-items: baseline;
   gap: 0.4rem;
   font-size: var(--text-xs);
-  padding: 0.12rem 0;
+  padding: 0.2rem 0;
+}
+.wctx-chronicle-row + .wctx-chronicle-row {
+  border-top: 1px solid var(--line-faint);
 }
 .wctx-chronicle-type {
   flex-shrink: 0;
@@ -241,28 +290,42 @@ function quickNote() {
   flex-shrink: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 .wctx-chronicle-empty {
-  margin-top: 0.5rem;
-  border-top: 1px dashed var(--border-color);
-  padding-top: 0.4rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--line-faint);
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-style: italic;
 }
 .wctx-actions {
-  margin-top: 0.5rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--line-faint);
   display: flex;
   justify-content: flex-end;
-  gap: 0.3rem;
+  gap: 0.375rem;
 }
 .wctx-link {
-  background: none;
-  border: none;
+  background: transparent;
+  border: 1px solid var(--line-faint);
+  border-radius: var(--radius-xs);
   color: var(--accent-500);
   font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
-  padding: 0.15rem 0.2rem;
+  padding: 0.2rem 0.5rem;
+  transition: border-color var(--dur-2) var(--ease-out), color var(--dur-2) var(--ease-out);
+}
+.wctx-link:hover {
+  color: var(--accent-500);
+  border-color: color-mix(in srgb, var(--accent-500) 45%, var(--line-faint));
+}
+.wctx-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 .wctx-loading {
   color: var(--text-muted);

@@ -521,7 +521,7 @@ let freshTimer: ReturnType<typeof setTimeout> | null = null
   border: 1px dashed rgba(166, 62, 42, 0.5);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .cs-add-btn:hover { background: rgba(166, 62, 42, 0.08); }
 /* 主按钮独占整行：账本只剩这一个主动作 */

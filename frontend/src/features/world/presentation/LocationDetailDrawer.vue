@@ -26,6 +26,8 @@ const emit = defineEmits<{
   /** 返回上一级（从图标栏面板钻入时才有上一级；由 WorldView 恢复来路面板） */
   back: []
   locate: [loc: WorldLocation]
+  /** 面包屑下钻同步宿主统一焦点；不重开抽屉、不清空时间与正文出处。 */
+  'context-location': [loc: WorldLocation]
 }>()
 
 const { locations, createLocation, updateLocation, deleteLocation } = useWorld()
@@ -57,6 +59,9 @@ const byId = computed(() => {
 const kids = computed(() => childrenIndex(locations.value))
 
 const current = computed(() => byId.value.get(currentId.value) || null)
+watch(current, (loc) => {
+  if (loc) emit('context-location', loc)
+}, { immediate: true })
 
 /** 面包屑：从当前层向上爬到顶层 [{id, name}, ...] */
 const crumbs = computed(() => {

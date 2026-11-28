@@ -13,9 +13,15 @@
  *   ModalShell minimized，表单状态保留）→ 完成 drawResult 回灌对应字段
  * - 编辑模式：传入 existing 预填并走 updateEvent（event_type 不可改——
  *   payload 语义随类型而定，改类型等于换事件，应删除重建）
+ * - 时间精度（18 期 M2）：「明确一天 / 一段时期」分段选项——exact 结束日 = 开始日；
+ *   interval 显示结束年月日。非移动新建默认明确一天，移动新建默认一段时期（默认 30 天）；
+ *   编辑保留原精度（存量 null / unknown 按既有起止形状推导）。开始日变化不会悄悄改早
+ *   作者填过的结束日（只有仍是默认值的结束日才跟着开始日走）；结束倒挂禁提交；
+ *   从一段时期收成明确一天时明示「保存后结束日将与开始日相同」。不提供「日期不详」入口。
  */
 import { ref, computed, watch } from 'vue'
 import ModalShell from '../../../components/ModalShell.vue'
+import SegmentedPill from '../../../components/SegmentedPill.vue'
 import InlineCreate from './InlineCreate.vue'
 import { EVENT_TEMPLATES, getTemplate, EVENT_TYPE_COLOR } from '../engine/eventTemplates'
 import { parsePointFromNote, stripPointFromNote } from '../engine/eventPoint'
@@ -23,6 +29,17 @@ import { locationPath } from '../engine/locationTree'
 import type { EventType, WorldEvent, Point, DrawMode } from '../engine/types'
 import { fromYMD, breakdownTime } from '../engine/timeFormat'
 import { futureEventWarning } from '../engine/narrativeTimeSource'
+import {
+  TIME_MODE_OPTIONS,
+  collapseNotice,
+  defaultDurationDays,
+  defaultTimeMode,
+  isWritablePrecision,
+  submitTimes,
+  timeModeOf,
+  timeRangeProblem,
+  type TimeMode,
+} from '../engine/timePrecision'
 import { useWorld } from '../composables/useWorld'
 
 /** 绘制回灌结果（WorldView 在 draw-complete 后传入，watch 应用到对应字段） */
@@ -81,6 +98,69 @@ const selectedType = ref<EventType>(
 const year = ref(exYmd.year)
 const month = ref(exYmd.month)
 const day = ref(exYmd.day)
+
+// ===== 时间精度（明确一天 / 一段时期）=====
+/** 编辑保留原精度（存量 null / unknown 按既有起止形状推导）；新建按类型默认 */
+const timeMode = ref<TimeMode>(ex ? timeModeOf(ex) : defaultTimeMode(selectedType.value))
+/** 作者是否手动选过模式：没选过时，切换模板按该类型的默认走 */
+const modeTouched = ref(false)
+const startTime = computed(() => fromYMD(year.value, month.value, day.value))
+/** 「一段时期」的默认结束日：移动 = 开始 + 30 天，其余 = 同一天（作者再改） */
+const defaultEndTime = computed(() => startTime.value + defaultDurationDays(selectedType.value))
+const initialEnd = ex
+  ? breakdownTime(ex.time_end)   // 既有记录的结束日是作者数据：原样预填，绝不自动改
+  : breakdownTime(fromYMD(exYmd.year, exYmd.month, exYmd.day) + defaultDurationDays(selectedType.value))
+const endYear = ref(initialEnd.year)
+const endMonth = ref(initialEnd.month)
+const endDay = ref(initialEnd.day)
+/**
+ * 结束日是否由作者（或既有记录）定下：定下的结束日绝不随开始日自动变化——
+ * 开始日改晚 / 改早都不会悄悄把结束日改早；只有仍是默认值的结束日才跟着开始日走。
+ */
+const endTouched = ref(isEdit.value)
+const endTime = computed(() => fromYMD(endYear.value, endMonth.value, endDay.value))
+const timeInvalid = computed(() => timeRangeProblem(timeMode.value, startTime.value, endTime.value))
+/** 从一段时期收成明确一天：明示结束日将收拢（不静默丢失原区间） */
+const timeCollapseNotice = computed(() =>
+  // 收拢目标必须是作者当前输入的开始日，不是编辑前的旧开始日。
+  collapseNotice(timeMode.value, isEdit.value && ex ? { time_start: startTime.value, time_end: ex.time_end } : null),
+)
+/** 禁提交的原因（悬停提示）：疆域没圈够 / 结束日倒挂 */
+const submitBlockedTitle = computed(() =>
+  territoryInvalid.value ? '请先在地图上圈绘至少 3 个顶点的疆域' : timeInvalid.value,
+)
+
+function setTimeMode(mode: string) {
+  const next = (mode === 'interval' ? 'interval' : 'exact') as TimeMode
+  modeTouched.value = true
+  if (next === timeMode.value) return
+  timeMode.value = next
+  if (next === 'interval') applyDefaultEnd()   // 刚展开「一段时期」：结束日先给默认值（跟着开始日走，直到作者改它）
+}
+
+/** 结束日回到「该类型的默认值」并重新跟随开始日 */
+function applyDefaultEnd() {
+  endTouched.value = false
+  const d = breakdownTime(defaultEndTime.value)
+  endYear.value = d.year
+  endMonth.value = d.month
+  endDay.value = d.day
+}
+
+// 默认结束日跟随开始日（只在作者没动过结束日时；既有记录的结束日视为作者数据）
+watch([year, month, day, selectedType], () => {
+  if (timeMode.value !== 'interval' || endTouched.value) return
+  applyDefaultEnd()
+})
+
+// 新建切换模板：没手动选过模式就按该类型默认（移动 = 一段时期，其余 = 明确一天）
+watch(selectedType, (type) => {
+  if (isEdit.value || modeTouched.value) return
+  const next = defaultTimeMode(type)
+  if (next === timeMode.value) return
+  timeMode.value = next
+  if (next === 'interval') applyDefaultEnd()   // 切到「一段时期」：按新类型重算默认结束日（移动 = 开始 + 30 天）
+})
 
 /** 无专属地点字段、共用「发生地」行的模板类型 */
 const GENERIC_LOC_TYPES: EventType[] = [
@@ -209,10 +289,12 @@ function onEnter(e: KeyboardEvent) {
 }
 
 async function submit() {
-  if (territoryInvalid.value) return
-  const t = fromYMD(year.value, month.value, day.value)
+  if (territoryInvalid.value || timeInvalid.value) return
+  // 明确一天：结束日 = 开始日；一段时期：结束日取表单（倒挂已在上面拦住）
+  const times = submitTimes(timeMode.value, startTime.value, endTime.value)
+  const t = times.time_start
   let payload: Record<string, unknown> = {}
-  let timeEnd = t
+  let timeEnd = times.time_end
   let eventLocationId: string | null = locId.value || null
 
   if (selectedType.value === 'birth') {
@@ -229,9 +311,7 @@ async function submit() {
       to_location_id: toLocId.value,
       path: fromC && toC ? [fromC, ...waypoints.value, toC] : [],
     }
-    // move 持续区间：新建默认 30 天；编辑保留原时长
-    const duration = ex && ex.event_type === 'move' ? ex.time_end - ex.time_start : 30
-    timeEnd = t + duration
+    // move 的持续区间由「一段时期」的结束日承载（新建默认开始 + 30 天；编辑保留原时长）
     eventLocationId = fromLocId.value || null
   } else if (selectedType.value === 'found' || selectedType.value === 'destroy') {
     payload = { target_id: targetId.value }
@@ -254,6 +334,8 @@ async function submit() {
     await updateEvent(props.bookId, ex.id, {
       time_start: t,
       time_end: timeEnd,
+      // 存量 null / unknown 只读：编辑其它字段时不顺带迁移精度；exact / interval 才按表单写入。
+      time_precision: isWritablePrecision(ex.time_precision) ? times.time_precision : undefined,
       location_id: eventLocationId,
       payload,
       note: note.value,
@@ -264,6 +346,7 @@ async function submit() {
       event_type: selectedType.value,
       time_start: t,
       time_end: timeEnd,
+      time_precision: times.time_precision,
       location_id: eventLocationId,
       payload,
       note: note.value,
@@ -324,11 +407,23 @@ async function submit() {
 
     <div class="qc-row">
       <label class="qc-label">时间</label>
-      <div class="qc-time">
+      <!-- 明确一天 / 一段时期（18 期 M2）：只有两种选择，不提供「日期不详」 -->
+      <SegmentedPill class="qc-time-mode" :options="TIME_MODE_OPTIONS" :model-value="timeMode" @update:model-value="setTimeMode" />
+      <div class="qc-time qc-time--row">
+        <span v-if="timeMode === 'interval'" class="qc-time-tag">开始</span>
         第 <input v-model.number="year" type="number" min="1" class="qc-num" /> 年
         <input v-model.number="month" type="number" min="1" max="12" class="qc-num" /> 月
         <input v-model.number="day" type="number" min="1" max="30" class="qc-num" /> 日
       </div>
+      <div v-if="timeMode === 'interval'" class="qc-time qc-time--row">
+        <span class="qc-time-tag">结束</span>
+        第
+        <input v-model.number="endYear" type="number" min="1" class="qc-num" @input="endTouched = true" /> 年
+        <input v-model.number="endMonth" type="number" min="1" max="12" class="qc-num" @input="endTouched = true" /> 月
+        <input v-model.number="endDay" type="number" min="1" max="30" class="qc-num" @input="endTouched = true" /> 日
+      </div>
+      <div v-if="timeInvalid" class="qc-hint qc-hint--warn">{{ timeInvalid }}</div>
+      <div v-else-if="timeCollapseNotice" class="qc-hint qc-hint--warn">{{ timeCollapseNotice }}</div>
       <div v-if="futureWarn" class="qc-hint qc-hint--warn">⚠ {{ futureWarn }}</div>
     </div>
 
@@ -507,8 +602,8 @@ async function submit() {
       <button class="wbtn" @click="emit('cancel')">取消</button>
       <button
         class="wbtn wbtn--primary btn-primary-instrument"
-        :disabled="territoryInvalid"
-        :title="territoryInvalid ? '请先在地图上圈绘至少 3 个顶点的疆域' : ''"
+        :disabled="territoryInvalid || !!timeInvalid"
+        :title="submitBlockedTitle"
         @click="submit"
       >
         {{ isEdit ? '保存修改' : '记录' }}
@@ -544,7 +639,7 @@ async function submit() {
   color: var(--text-secondary);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .qc-tpl:hover {
   border-color: var(--accent-500);
@@ -575,6 +670,18 @@ async function submit() {
   gap: 5px;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+}
+/* 明确一天 / 一段时期 分段选项（SegmentedPill 自带 100% 宽），起止两行各带标签 */
+.qc-time-mode {
+  margin-bottom: 8px;
+}
+.qc-time--row {
+  margin-bottom: 6px;
+}
+.qc-time-tag {
+  min-width: 2.5em;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 .qc-num {
   width: 56px;
@@ -637,7 +744,7 @@ async function submit() {
   color: var(--text-secondary);
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .qc-chip.active {
   border-color: var(--accent-500);
@@ -673,7 +780,7 @@ async function submit() {
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 .qc-draw-btn:hover {
   background: color-mix(in srgb, var(--accent-500) 12%, transparent);
@@ -715,7 +822,7 @@ async function submit() {
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
 }
 .bar-btn:hover {
   border-color: var(--accent-500);
@@ -746,7 +853,7 @@ async function submit() {
   font-size: var(--text-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s ease-out;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out, color 0.15s ease-out, box-shadow 0.15s ease-out, opacity 0.15s ease-out;
 }
 .wbtn:hover:not(:disabled) {
   border-color: var(--accent-500);

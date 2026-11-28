@@ -59,12 +59,15 @@ const emit = defineEmits<{ close: [] }>()
   gap: 6px;
   padding: 10px 12px 8px;
   color: var(--text-secondary);
+  background: linear-gradient(180deg, var(--chrome-start) 0%, var(--surface-panel) 100%);
+  border-bottom: 1px solid var(--line-faint);
+  box-shadow: var(--chrome-highlight);
   flex-shrink: 0;
 }
 .ds-title {
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 .ds-count {
@@ -100,11 +103,20 @@ const emit = defineEmits<{ close: [] }>()
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-out);
+  /* M4 §2.3：明确属性过渡（禁 transition:all） */
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .ds-close:hover {
   background: var(--state-hover);
   color: var(--text-primary);
+}
+.ds-close:active {
+  background: var(--state-hover);
+  transform: scale(0.92);
+}
+.ds-close:focus-visible {
+  outline: 2px solid var(--accent-400);
+  outline-offset: 1px;
 }
 .ds-search {
   flex-shrink: 0;
@@ -122,18 +134,40 @@ const emit = defineEmits<{ close: [] }>()
   padding: 8px 12px;
   border-top: 1px solid var(--line-faint);
 }
-/* 世界页滚动区统一：暖色细条（Chromium/WebKit） */
+/* 世界页滚动区统一：中性细条（Chromium/WebKit） */
 .ds-body::-webkit-scrollbar {
   width: 8px;
 }
 .ds-body::-webkit-scrollbar-thumb {
-  background: rgba(120, 95, 50, 0.22);
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-xs);
 }
 .ds-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 95, 50, 0.38);
+  background: var(--scrollbar-thumb-hover);
 }
 .ds-body::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* ===== 2026-11-24 清透全息抽屉骨架 ===== */
+.ds-head {
+  gap: 8px;
+  padding: 12px 13px 11px 14px;
+  border-bottom: 1px solid var(--holo-line, var(--line-faint));
+  background: linear-gradient(180deg, var(--holo-panel-strong, var(--chrome-start)), var(--holo-panel, var(--surface-panel)));
+  box-shadow: inset 0 1px 0 var(--holo-topline, transparent);
+  color: var(--holo-accent-strong, var(--accent-600));
+}
+.ds-title { color: var(--holo-text, var(--text-primary)); font-size: var(--text-base); }
+.ds-count { border: 1px solid var(--holo-line, var(--line-faint)); border-radius: 7px; background: var(--holo-panel-soft, var(--bg-tertiary)); color: var(--holo-muted, var(--text-muted)); }
+.ds-close {
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--holo-muted, var(--text-muted));
+}
+.ds-close:hover { border-color: var(--holo-line, var(--line-faint)); background: var(--holo-panel-soft, var(--state-hover)); color: var(--holo-accent-strong, var(--accent-600)); }
+.ds-body { background: transparent; }
+.ds-footer { border-top-color: var(--holo-line, var(--line-faint)); background: var(--holo-panel-soft, transparent); }
 </style>

@@ -23,7 +23,9 @@ import type {
   Foreshadow,
   MapLayerPatch,
   Point,
+  EventTimePrecision,
 } from '../engine/types'
+import type { WorldEventEdge } from '../../../services/api/domain/world.api'
 
 /**
  * World 设定层模块级单例状态（仿 useCanon）。
@@ -31,6 +33,10 @@ import type {
  * 写动作（create/delete location/event/entity/relation）均包逆命令 push 到 history，
  * 支持 undo/redo（Ctrl+Z/Y）。**幂等恢复**：redo 重建时携带原 id（后端 create 支持指定
  * id），引用该对象的 relation/event payload 不会悬空——世界页 M1 起的引用完整性前提。
+ *
+ * 事件的时间精度（18 期 M2）随 create / update / delete 的快照与逆命令一起走；
+ * 删事件会被外键级联删掉它的先后约束——deleteEvent 先取相关约束快照，undo 恢复事件
+ * （原 id）后再把约束逐条恢复，redo 删事件时约束再次级联消失。
  *
  * 底图（mapLayers/strokes）不进全局 undo——编辑态内有 useMapEdit 的局部栈。
  */
@@ -46,6 +52,21 @@ const currentTime = ref<number>(0)
 const loadedBookId = ref<string | null>(null)
 /** 手动视野窗口（null=自动跟随事件延展）——与游标时刻一起按书持久化到服务端 */
 const timelineRange = ref<TimelineRange | null>(null)
+
+/** 全量加载提交纪元：每次 load 单调递增，仅最新请求可提交快照。 */
+let loadEpoch = 0
+/** 游标/视野交互版本：加载在飞时的本地输入优先于旧服务端快照。 */
+let viewInteractionVersion = 0
+/** 本轮书籍视图允许恢复的交互基线；之后发生的输入都阻止旧快照覆盖。 */
+let viewRestoreVersion = 0
+/** 当前视图是否已由服务端初始化；同书重复加载不得覆盖未落盘的本地输入。 */
+let viewInitialized = false
+
+function assertLoadedBook(bookId: string) {
+  if (loadedBookId.value !== bookId) {
+    throw new Error(`世界数据已切换到其他书籍，已丢弃书籍 ${bookId} 的过期写入响应`)
+  }
+}
 
 const locationsById = computed<Record<string, WorldLocation>>(() => {
   const m: Record<string, WorldLocation> = {}
@@ -74,16 +95,19 @@ let viewReadyBookId: string | null = null
 /** 本次 load 的 ?time= 深链时刻（jumpToTime 登记；load() 末尾应用并清空——恢复值不得覆盖它） */
 let pendingDeepLinkTime: number | null = null
 
-function applyTimelineView(bookId: string, view: TimelineViewState) {
+function applyTimelineView(bookId: string, view: TimelineViewState, applyServerSnapshot: boolean) {
   const cursor = normalizeTimelineCursor(view.cursor)
   const range = normalizeTimelineRange(view.range)
-  currentTime.value = cursor ?? 0
-  timelineRange.value = range
+  if (applyServerSnapshot) {
+    currentTime.value = cursor ?? 0
+    timelineRange.value = range
+  }
 
-  // localStorage 旧键一次性迁移：仅当服务端缺该键时读旧值顶上，写穿成功后删本地键
+  // localStorage 旧键一次性迁移：仅当服务端缺该键时读旧值顶上，写穿成功后删本地键。
+  // 加载期间已有本地输入时跳过恢复与迁移，绝不用旧快照/旧键覆盖新输入。
   const legacy: Partial<TimelineViewState> = {}
   try {
-    if (cursor === null) {
+    if (applyServerSnapshot && cursor === null) {
       const raw = localStorage.getItem(LEGACY_TIME_KEY(bookId))
       const v = raw === null ? null : normalizeTimelineCursor(Number(raw))
       if (v !== null) {
@@ -91,7 +115,7 @@ function applyTimelineView(bookId: string, view: TimelineViewState) {
         legacy.cursor = v
       }
     }
-    if (range === null) {
+    if (applyServerSnapshot && range === null) {
       const raw = localStorage.getItem(LEGACY_RANGE_KEY(bookId))
       const v = raw === null ? null : normalizeTimelineRange(JSON.parse(raw))
       if (v) {
@@ -161,6 +185,7 @@ window.addEventListener('pagehide', () => {
 
 /** 框定/清除视野窗口（点击驱动低频，立即落库；null=回自动视野） */
 function setTimelineRange(range: TimelineRange | null) {
+  viewInteractionVersion += 1
   timelineRange.value = range
   const id = loadedBookId.value
   if (!id || viewReadyBookId !== id) return
@@ -186,12 +211,14 @@ function setTimelineRange(range: TimelineRange | null) {
  * pendingDeepLinkTime，load() 末尾在恢复值之后再应用一次（后到后赢）。
  */
 function jumpToTime(t: number) {
+  viewInteractionVersion += 1
   currentTime.value = t
   pendingDeepLinkTime = t
   schedulePersistView()
 }
 
 async function load(bookId: string) {
+  const epoch = ++loadEpoch
   // 重置视图状态只在真正切书时做（2026-09-17）：世界页无 keep-alive，每次进入
   // 都调 load()——同书重入若照旧清零再由服务端快照恢复，computeWorldState 事件
   // 回放跑两遍、时间轴全量重建两遍，是重进世界页卡顿的一环。数据仍全量重拉
@@ -200,12 +227,17 @@ async function load(bookId: string) {
   loadedBookId.value = bookId
   if (bookChanged) {
     viewReadyBookId = null
+    viewInitialized = false
+    viewInteractionVersion += 1
+    viewRestoreVersion = viewInteractionVersion
     // 默认值先落地（服务端快照到达前不渲染上一本书的旧状态）；?time= 深链经
     // pendingDeepLinkTime 在 load 末尾覆盖恢复值——深链优先
     currentTime.value = 0
     timelineRange.value = null
   }
-  clearHistory() // 每次 load 都清 undo 栈：重拉会整包替换 refs，旧快照指向被覆盖数据
+  // 只有真正切书才清撤销栈。速记 / 候选 / AI 采纳后的同书刷新只是替换数据快照，
+  // 逆命令闭包仍操作同一份响应式 refs；此前每次 load 都清空会把作者此前的手编历史一并抹掉。
+  if (bookChanged) clearHistory()
   const [locs, evs, ents, rels, chapters, ledgers, layers, strokes, view] = await Promise.all([
     worldApi.listLocations(bookId),
     worldApi.listEvents(bookId),
@@ -217,10 +249,8 @@ async function load(bookId: string) {
     worldApi.listMapStrokes(bookId),
     worldApi.getTimelineView(bookId).catch(() => ({}) as TimelineViewState),
   ])
-  // 过期响应守卫（2026-09-01 页面逻辑审查）：快速切书时两次 load 并发，旧书
-  // 的响应若后到会整包覆盖新书画面（地点/事件/实体全串书）。await 后校验
-  // 「本请求仍是当前书」，过期即整包丢弃——与心跳的章节纪元守卫同款语义。
-  if (loadedBookId.value !== bookId) return
+  // 同书也可能并发刷新：bookId 守卫只防串书，loadEpoch 进一步保证仅最新请求可提交。
+  if (loadedBookId.value !== bookId || epoch !== loadEpoch) return
   locations.value = locs
   events.value = evs
   entities.value = ents
@@ -229,13 +259,20 @@ async function load(bookId: string) {
   foreshadows.value = ledgers.map((l) => toForeshadow(l))
   mapLayers.value = layers
   mapStrokes.value = strokes
-  applyTimelineView(bookId, view)
+  // 首次恢复期间发生输入，或同书刷新前视图已初始化，都保留本地 cursor/range。
+  const applyServerView = !viewInitialized && viewInteractionVersion === viewRestoreVersion
+  applyTimelineView(bookId, view, applyServerView)
+  viewInitialized = true
   viewReadyBookId = bookId
   // ?time= 深链覆盖：恢复值先落、深链值后到——「跳到指定时刻」优先于「上次看到哪」。
   // viewReady 已置位，随手的 schedulePersistView 会把深链时刻照常落库（与直接拖动同契约）。
   if (pendingDeepLinkTime != null) {
-    currentTime.value = pendingDeepLinkTime
+    const deepLinkTime = pendingDeepLinkTime
     pendingDeepLinkTime = null
+    if (currentTime.value !== deepLinkTime) {
+      currentTime.value = deepLinkTime
+      viewInteractionVersion += 1
+    }
     schedulePersistView()
   }
 }
@@ -258,6 +295,7 @@ function _loc_payload(loc: WorldLocation) {
 
 async function createLocation(bookId: string, data: WorldLocationCreate) {
   const loc = await worldApi.createLocation(bookId, data)
+  assertLoadedBook(bookId)
   locations.value = [...locations.value, loc]
   pushCommand({
     description: `建立地点「${loc.name}」`,
@@ -276,11 +314,13 @@ async function createLocation(bookId: string, data: WorldLocationCreate) {
 /** 改名（轻量，不进 undo） */
 async function renameLocation(bookId: string, locationId: string, name: string) {
   await worldApi.updateLocation(bookId, locationId, { name })
+  assertLoadedBook(bookId)
   locations.value = locations.value.map((l) => (l.id === locationId ? { ...l, name } : l))
 }
 
 async function renameEntity(bookId: string, entityId: string, name: string) {
   await worldApi.updateEntity(bookId, entityId, { name })
+  assertLoadedBook(bookId)
   entities.value = entities.value.map((e) => (e.id === entityId ? { ...e, name } : e))
 }
 
@@ -292,6 +332,7 @@ async function updateLocation(
   patch: Partial<WorldLocationCreate>,
 ) {
   const r = await worldApi.updateLocation(bookId, locationId, patch)
+  assertLoadedBook(bookId)
   locations.value = locations.value.map((l) => (l.id === locationId ? { ...l, ...r } : l))
   return r
 }
@@ -304,6 +345,7 @@ async function updateLocationCoords(
   y: number,
 ) {
   await worldApi.updateLocation(bookId, locationId, { coord_x: x, coord_y: y })
+  assertLoadedBook(bookId)
   locations.value = locations.value.map((l) =>
     l.id === locationId ? { ...l, coord_x: x, coord_y: y } : l,
   )
@@ -314,6 +356,7 @@ async function updateLocationCoords(
 async function deleteLocation(bookId: string, locationId: string) {
   const tree = collectSubtree(locations.value, locationId)
   await worldApi.deleteLocation(bookId, locationId)
+  assertLoadedBook(bookId)
   const gone = new Set(tree.map((l) => l.id))
   locations.value = locations.value.filter((l) => !gone.has(l.id))
   if (tree.length) {
@@ -334,27 +377,85 @@ async function deleteLocation(bookId: string, locationId: string) {
 }
 
 // ===== Event =====
-async function createEvent(
-  bookId: string,
-  data: {
-    id?: string
-    event_type: string
-    time_start: number
-    time_end?: number
-    location_id?: string | null
-    participant_ids?: string[]
-    faction_ids?: string[]
-    payload?: Record<string, unknown>
-    chapter_ref?: string | null
-    note?: string
-    title?: string
-    tags?: string[]
-  },
-) {
+
+/** 可写的事件创建字段（世界页表单 / 速记转正 / 撤销重做共用） */
+export interface WorldEventCreateData {
+  id?: string
+  event_type: string
+  time_start: number
+  time_end?: number
+  /** 叙事时间精度：exact=明确一天 / interval=一段时期；null / 缺省=不指定（本版不接受 unknown） */
+  time_precision?: EventTimePrecision | null
+  location_id?: string | null
+  participant_ids?: string[]
+  faction_ids?: string[]
+  payload?: Record<string, unknown>
+  causes?: string[]
+  chapter_ref?: string | null
+  note?: string
+  title?: string
+  tags?: string[]
+}
+
+/** 事件可编辑字段（QuickCapturePanel 的 PUT 面） */
+export interface WorldEventUpdateData {
+  time_start?: number
+  time_end?: number
+  time_precision?: EventTimePrecision | null
+  location_id?: string | null
+  participant_ids?: string[]
+  faction_ids?: string[]
+  payload?: Record<string, unknown>
+  causes?: string[]
+  chapter_ref?: string | null
+  note?: string
+  title?: string
+  tags?: string[]
+}
+
+/**
+ * 快照里的精度 → 可写精度：exact / interval 原样；null → null（显式清回不指定）；
+ * 存量 unknown 等只读值不带键（本版 Create/Update 不接受 unknown——撤销重做不得被 422 打断，
+ * 也不得把它伪造成别的精度）。
+ */
+function precisionForWrite(precision: string | null | undefined): EventTimePrecision | null | undefined {
+  if (precision === 'exact' || precision === 'interval') return precision
+  if (precision == null) return null
+  return undefined
+}
+
+/** 事件快照 → 创建载荷（undo/redo 重建用，全字段透传：漏字段=撤销静默丢数据） */
+function _event_payload(ev: WorldEvent): WorldEventCreateData & { time_end: number } {
+  const payload: WorldEventCreateData & { time_end: number } = {
+    id: ev.id, // 幂等恢复：沿用原 id
+    event_type: ev.event_type,
+    time_start: ev.time_start,
+    time_end: ev.time_end,
+    location_id: ev.location_id,
+    participant_ids: ev.participant_ids,
+    faction_ids: ev.faction_ids,
+    payload: ev.payload,
+    chapter_ref: ev.chapter_ref,
+    note: ev.note,
+    title: ev.title || '',
+    tags: ev.tags,
+  }
+  const precision = precisionForWrite(ev.time_precision)
+  if (precision !== undefined) payload.time_precision = precision
+  return payload
+}
+
+/** 与某条事件有关的先后约束（删事件前取快照：外键会级联删掉它们） */
+function _edge_snapshot(edges: WorldEventEdge[], eventId: string): WorldEventEdge[] {
+  return edges.filter((edge) => edge.subject_event_id === eventId || edge.object_event_id === eventId)
+}
+
+async function createEvent(bookId: string, data: WorldEventCreateData) {
   const ev = await worldApi.createEvent(bookId, {
     ...data,
     time_end: data.time_end ?? data.time_start,
   })
+  assertLoadedBook(bookId)
   events.value = [...events.value, ev]
   pushCommand({
     description: `记录事件「${eventDisplayName(ev)}」`,
@@ -363,20 +464,7 @@ async function createEvent(
       events.value = events.value.filter((e) => e.id !== ev.id)
     },
     redo: async () => {
-      const r = await worldApi.createEvent(bookId, {
-        id: ev.id, // 幂等恢复：沿用原 id
-        event_type: ev.event_type,
-        time_start: ev.time_start,
-        time_end: ev.time_end,
-        location_id: ev.location_id,
-        participant_ids: ev.participant_ids,
-        faction_ids: ev.faction_ids,
-        payload: ev.payload,
-        chapter_ref: ev.chapter_ref,
-        note: ev.note,
-        title: ev.title || '',
-        tags: ev.tags,
-      })
+      const r = await worldApi.createEvent(bookId, _event_payload(ev))
       events.value = [...events.value, r]
     },
   })
@@ -385,30 +473,28 @@ async function createEvent(
 
 async function deleteEvent(bookId: string, eventId: string) {
   const snap = events.value.find((l) => l.id === eventId)
+  // 先取会被级联删掉的先后约束（18 期 M1）：取不到就不删——否则撤销只能找回事件、找不回约束
+  const related = _edge_snapshot(await worldApi.listEventEdges(bookId), eventId)
   await worldApi.deleteEvent(bookId, eventId)
+  assertLoadedBook(bookId)
   events.value = events.value.filter((e) => e.id !== eventId)
   if (snap) {
     pushCommand({
       description: `删除事件「${eventDisplayName(snap)}」`,
       undo: async () => {
-        const r = await worldApi.createEvent(bookId, {
-          id: snap.id, // 幂等恢复：沿用原 id
-          event_type: snap.event_type,
-          time_start: snap.time_start,
-          time_end: snap.time_end,
-          location_id: snap.location_id,
-          participant_ids: snap.participant_ids,
-          faction_ids: snap.faction_ids,
-          payload: snap.payload,
-          chapter_ref: snap.chapter_ref,
-          note: snap.note,
-          title: snap.title || '',
-          tags: snap.tags,
-        })
+        const r = await worldApi.createEvent(bookId, _event_payload(snap))
         events.value = [...events.value, r]
+        // 约束跟着事件回来（服务端按规范形幂等：已存在的同义约束不重复建）
+        for (const edge of related) {
+          await worldApi.createEventEdge(bookId, {
+            subject_event_id: edge.subject_event_id,
+            object_event_id: edge.object_event_id,
+            kind: edge.kind === 'after' ? 'after' : 'before',
+          })
+        }
       },
       redo: async () => {
-        await worldApi.deleteEvent(bookId, eventId)
+        await worldApi.deleteEvent(bookId, eventId)   // 外键再次级联删掉它的约束
         events.value = events.value.filter((e) => e.id !== eventId)
       },
     })
@@ -416,29 +502,16 @@ async function deleteEvent(bookId: string, eventId: string) {
 }
 
 /** 编辑事件（轻量：快照旧值进 undo，id 不变引用不断） */
-async function updateEvent(
-  bookId: string,
-  eventId: string,
-  data: {
-    time_start?: number
-    time_end?: number
-    location_id?: string | null
-    participant_ids?: string[]
-    faction_ids?: string[]
-    payload?: Record<string, unknown>
-    note?: string
-    title?: string
-    tags?: string[]
-  },
-) {
+async function updateEvent(bookId: string, eventId: string, data: WorldEventUpdateData) {
   const snap = events.value.find((e) => e.id === eventId)
   const updated = await worldApi.updateEvent(bookId, eventId, data)
+  assertLoadedBook(bookId)
   events.value = events.value.map((e) => (e.id === eventId ? updated : e))
   if (snap) {
     pushCommand({
       description: `编辑事件「${eventDisplayName(snap)}」`,
       undo: async () => {
-        const r = await worldApi.updateEvent(bookId, eventId, {
+        const restore: WorldEventUpdateData = {
           time_start: snap.time_start,
           time_end: snap.time_end,
           location_id: snap.location_id,
@@ -448,7 +521,10 @@ async function updateEvent(
           note: snap.note,
           title: snap.title || '',
           tags: snap.tags,
-        })
+        }
+        const precision = precisionForWrite(snap.time_precision)
+        if (precision !== undefined) restore.time_precision = precision
+        const r = await worldApi.updateEvent(bookId, eventId, restore)
         events.value = events.value.map((e) => (e.id === eventId ? r : e))
       },
       redo: async () => {
@@ -475,6 +551,7 @@ async function createEntity(
   },
 ) {
   const ent = await worldApi.createEntity(bookId, data)
+  assertLoadedBook(bookId)
   entities.value = [...entities.value, ent]
   pushCommand({
     description: `建立${ent.entity_type === 'character' ? '角色' : ent.entity_type === 'faction' ? '势力' : '资产'}「${ent.name}」`,
@@ -500,6 +577,7 @@ async function createEntity(
 async function deleteEntity(bookId: string, entityId: string) {
   const snap = entities.value.find((e) => e.id === entityId)
   await worldApi.deleteEntity(bookId, entityId)
+  assertLoadedBook(bookId)
   entities.value = entities.value.filter((e) => e.id !== entityId)
   if (snap) {
     pushCommand({
@@ -539,6 +617,7 @@ async function createRelation(
   },
 ) {
   const rel = await worldApi.createRelation(bookId, data)
+  assertLoadedBook(bookId)
   relations.value = [...relations.value, rel]
   pushCommand({
     description: `建立关系「${rel.label || rel.relation_type}」`,
@@ -579,6 +658,7 @@ async function updateRelation(
 ) {
   const snap = relations.value.find((r) => r.id === relationId)
   const updated = await worldApi.updateRelation(bookId, relationId, data)
+  assertLoadedBook(bookId)
   relations.value = relations.value.map((r) => (r.id === relationId ? updated : r))
   if (snap) {
     pushCommand({
@@ -606,6 +686,7 @@ async function updateRelation(
 async function deleteRelation(bookId: string, relationId: string) {
   const snap = relations.value.find((r) => r.id === relationId)
   await worldApi.deleteRelation(bookId, relationId)
+  assertLoadedBook(bookId)
   relations.value = relations.value.filter((r) => r.id !== relationId)
   if (snap) {
     pushCommand({
@@ -666,6 +747,7 @@ async function updateEntityArchive(
     const body = typeof patch === 'function' ? patch(ent) : patch
     if (!body) return undefined // 函数式 patch 判定无需保存（此时读到的已是最新态）
     const updated = await worldApi.updateEntity(bookId, entityId, body)
+    assertLoadedBook(bookId)
     entities.value = entities.value.map((e) => (e.id === entityId ? updated : e))
     return updated
   })
@@ -736,6 +818,7 @@ async function createForeshadow(
     world_time_planted: data.planted,
     world_time_resolved: data.resolved ?? null,
   })
+  assertLoadedBook(bookId)
   const f = toForeshadow(entry)
   foreshadows.value = [...foreshadows.value, f]
   pushCommand({
@@ -760,6 +843,7 @@ async function updateForeshadowTimes(
   patch: { world_time_planted?: number | null; world_time_resolved?: number | null },
 ) {
   await plotLedgerApi.update(foreshadowId, patch)
+  assertLoadedBook(bookId)
   foreshadows.value = foreshadows.value.map((f) => (f.id === foreshadowId ? { ...f, ...patch } : f))
   notifyWorldChanged()
 }
@@ -780,6 +864,7 @@ async function updateForeshadow(
   },
 ) {
   await plotLedgerApi.update(foreshadowId, patch)
+  assertLoadedBook(bookId)
   foreshadows.value = foreshadows.value.map((f) => (f.id === foreshadowId ? { ...f, ...patch } : f))
   notifyWorldChanged()
 }
@@ -788,6 +873,7 @@ async function updateForeshadow(
 async function resolveForeshadow(bookId: string, foreshadowId: string, t: number) {
   await updateForeshadowTimes(bookId, foreshadowId, { world_time_resolved: t })
   await plotLedgerApi.update(foreshadowId, { status: 'closed' })
+  assertLoadedBook(bookId)
   foreshadows.value = foreshadows.value.map((f) =>
     f.id === foreshadowId ? { ...f, status: 'closed' as const, world_time_resolved: t } : f,
   )
@@ -795,6 +881,7 @@ async function resolveForeshadow(bookId: string, foreshadowId: string, t: number
 
 async function dropForeshadow(bookId: string, foreshadowId: string) {
   await plotLedgerApi.update(foreshadowId, { status: 'dropped' })
+  assertLoadedBook(bookId)
   foreshadows.value = foreshadows.value.map((f) =>
     f.id === foreshadowId ? { ...f, status: 'dropped' as const } : f,
   )
@@ -804,6 +891,7 @@ async function dropForeshadow(bookId: string, foreshadowId: string) {
 async function deleteForeshadow(bookId: string, foreshadowId: string) {
   const snap = foreshadows.value.find((f) => f.id === foreshadowId)
   await plotLedgerApi.remove(foreshadowId)
+  assertLoadedBook(bookId)
   foreshadows.value = foreshadows.value.filter((f) => f.id !== foreshadowId)
   if (snap) {
     pushCommand({
@@ -831,6 +919,7 @@ async function setChapterAnchor(chapterId: string, narrativeTime: number) {
 }
 
 function setCurrentTime(t: number) {
+  viewInteractionVersion += 1
   currentTime.value = t
   schedulePersistView()
 }
@@ -842,6 +931,7 @@ async function createMapLayer(
   data: { image_url: string; x: number; y: number; w: number; h: number },
 ) {
   const layer = await worldApi.createMapLayer(bookId, data)
+  assertLoadedBook(bookId)
   mapLayers.value = [...mapLayers.value, layer]
   return layer
 }
@@ -853,6 +943,7 @@ async function patchMapLayer(bookId: string, layerId: string, patch: MapLayerPat
 
 async function deleteMapLayerData(bookId: string, layerId: string) {
   await worldApi.deleteMapLayer(bookId, layerId)
+  assertLoadedBook(bookId)
   mapLayers.value = mapLayers.value.filter((l) => l.id !== layerId)
 }
 

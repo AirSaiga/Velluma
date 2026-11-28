@@ -11,6 +11,8 @@ export interface EntityFocusPayload {
   /** 视口坐标（浮卡锚点；cursor 来源可空） */
   x?: number
   y?: number
+  /** 可随正文滚动/缩放重取的活锚；优先于打开瞬间的 x/y 快照 */
+  anchor?: () => { x: number; y: number } | null
   /** 提及节点携带的世界实体 id（legacy 旧表 id 后端解析不中 → 浮卡静默缺席） */
   entityId?: string | null
   entityKind?: 'character' | 'asset' | null

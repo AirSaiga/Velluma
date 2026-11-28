@@ -10,7 +10,7 @@ export interface RelationTypeMeta {
 }
 
 export const RELATION_TYPES: RelationTypeMeta[] = [
-  { value: 'ally', label: '同盟', color: '#22c55e' },
+  { value: 'ally', label: '同盟', color: '#3b82f6' },
   { value: 'enemy', label: '敌对', color: '#ef4444' },
   { value: 'kin', label: '亲属', color: '#f59e0b' },
   { value: 'master', label: '师徒', color: '#60a5fa' },

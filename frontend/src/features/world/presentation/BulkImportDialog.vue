@@ -125,7 +125,7 @@ async function doImport() {
   font-size: var(--text-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s ease-out;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out, color 0.15s ease-out, box-shadow 0.15s ease-out, opacity 0.15s ease-out;
 }
 .wbtn:hover:not(:disabled) {
   border-color: var(--accent-500);

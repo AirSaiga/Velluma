@@ -15,6 +15,7 @@ import type {
   WorldMapStroke,
   WorldRelation,
   ChapterAnchor,
+  EventTimePrecision,
   Point,
 } from '../../../features/world/engine/types'
 
@@ -72,6 +73,36 @@ export interface WorldEventCreate {
   tags?: string[]
   title?: string
   note?: string
+  /** 叙事时间精度（18 期 M2）：exact=明确一天 / interval=一段时期；缺省或 null=不指定（旧行为）。
+   *  本版不接受 unknown（后端 Schema 422）——存量 unknown 只读。 */
+  time_precision?: EventTimePrecision | null
+}
+
+// ===== 先后约束（18 期 M1，docs/next-phase/18-temporal-constraints-input.md §5）=====
+// 事件本体 append-only 不变；先后约束是作者可维护的记录（可删除）。服务端把 after 规范成反向 before 落库。
+
+export type WorldEventEdgeKind = 'before' | 'after'
+
+export interface WorldEventEdge {
+  id: string
+  book_id: string
+  subject_event_id: string
+  object_event_id: string
+  /** before|after；M1 起新建一律规范为 before（存量 after 如实返回，显示侧按方向换算） */
+  kind: WorldEventEdgeKind | string
+  created_at: string
+}
+
+export interface WorldEventEdgeCreate {
+  subject_event_id: string
+  object_event_id: string
+  /** 在另一事件之前 / 之后 */
+  kind: WorldEventEdgeKind
+}
+
+export interface WorldEventEdgeCreateResult extends WorldEventEdge {
+  /** true=同样的先后要求已有记录（含库里存量 after 的同义边），本次未新建 */
+  deduplicated: boolean
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
@@ -219,6 +250,60 @@ export interface EventDraft {
   accepted_canon_node_id?: string
 }
 
+// ===== 事实检查（可校验叙事事实层 MVP，docs/next-phase/17-verifiable-narrative-facts-mvp.md §7）=====
+// 后端 backend/schemas/world.py FactCheckResponse；只读、零 LLM、书级隔离，输入=正式事实集。
+
+/** 稳定机器分类（后端 FACT_CHECK_KINDS）；未知取值前端按「需要核对」兜底，不解析 message */
+export type WorldFactFindingKind =
+  | 'action_after_death'
+  | 'temporal_time_conflict'
+  | 'temporal_cycle'
+  | 'temporal_self_loop'
+  | 'cross_book_reference'
+  | 'dangling_reference'
+
+export interface WorldFactFinding {
+  kind: WorldFactFindingKind | string
+  /** 本版只有确定冲突一档（error） */
+  severity: 'error' | string
+  /** 作者可直接理解的中文说明（后端拼装，无工程术语） */
+  message: string
+  /** 相关正式事件 id（可经 WorldFocus 定位） */
+  event_ids: string[]
+  entity_ids: string[]
+  location_ids: string[]
+  /** 可回查证据：来源记录、字段、冲突双方的时间等（按 kind 不同） */
+  evidence: Record<string, unknown>
+}
+
+/** findings 引用到的事件：稳定标题 + 数值时间与精度 + 出处（缺失不伪造） */
+export interface WorldFactEventRef {
+  id: string
+  title: string
+  event_type: string
+  time_start: number
+  time_end: number
+  time_precision?: string | null
+  chapter_ref?: string | null
+}
+
+export interface WorldFactCheckResult {
+  book_id: string
+  /** 已能下结论的核对项数 */
+  checked: number
+  findings: WorldFactFinding[]
+  /** 资料不足、本版不下结论的项数（不是错误，只折叠说明） */
+  unknown_count: number
+  /** 资料不足按原因计数（后端稳定键，按数量降序）；旧后端可能缺省 */
+  unknown_reasons?: Record<string, number>
+  /** 未进入可信集的记录计数：被修订的旧事件 / 待确认与已否决候选 / 碰到旧事件的先后约束 */
+  excluded: { superseded_events: number; candidates: number; edges_on_superseded: number }
+  /** 本书参与检查的记录数 */
+  scope: { events: number; entities: number; locations: number; relations: number; edges: number }
+  /** findings 引用到的事件（按时间排序、去重） */
+  events: WorldFactEventRef[]
+}
+
 export interface ParseEventResult {
   draft: EventDraft
   confidence: 'high' | 'low' | 'none'
@@ -309,6 +394,23 @@ export const worldApi = {
 
   deleteEvent: (bookId: string, eventId: string) =>
     requestJson<{ deleted: boolean }>(`/books/${bookId}/world/events/${eventId}`, {
+      method: 'DELETE',
+    }),
+
+  // ===== 先后约束（18 期 M1）：列表 / 创建 / 删除；创建重复的规范形返回既有记录 + deduplicated =====
+  listEventEdges: (bookId: string): Promise<WorldEventEdge[]> =>
+    requestJson<WorldEventEdge[]>(`/books/${bookId}/world/event-edges`),
+
+  /** 成环时后端 409：detail={code:"temporal_cycle", message, event_ids}（transport 把 message 挂到 Error.message、code 挂到 err.code） */
+  createEventEdge: (bookId: string, data: WorldEventEdgeCreate): Promise<WorldEventEdgeCreateResult> =>
+    requestJson<WorldEventEdgeCreateResult>(`/books/${bookId}/world/event-edges`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(data),
+    }),
+
+  deleteEventEdge: (bookId: string, edgeId: string) =>
+    requestJson<{ deleted: boolean }>(`/books/${bookId}/world/event-edges/${edgeId}`, {
       method: 'DELETE',
     }),
 
@@ -587,4 +689,9 @@ export const worldApi = {
       body: form,
     })
   },
+
+  // ===== 事实检查（只读 · 零 LLM）：世界页「更多 → 事实检查」低频入口 =====
+  /** 依据已确认的世界记录指出必然成立的冲突；空世界返回全零报告，失败抛错（不吞成「无冲突」） */
+  factCheck: (bookId: string): Promise<WorldFactCheckResult> =>
+    requestJson<WorldFactCheckResult>(`/books/${bookId}/world/fact-check`),
 }

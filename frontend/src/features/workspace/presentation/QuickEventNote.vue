@@ -341,7 +341,9 @@ onBeforeUnmount(() => {
 /* 共享结构/配色收 style.css 组件层 .qen-* 块（05 §7.6 双份合一）。
    本副本历史裸 rem 字号已于 P2（05 §9.2）统一映射最近 token 档——
    0.85→text-base / 0.78→text-xs / 0.8→text-sm / 0.72/0.7/0.68/0.66→text-xs；
-   与 world 副本的 token 档漂移自此收敛（逐值映射表见 P2 施工报告）。 */
+   与 world 副本的 token 档漂移自此收敛（逐值映射表见 P2 施工报告）。
+   ---- Studio 森林工作壳：teleport 到 body 不走 .workspace-view 令牌链，
+   此处自带同款森林绿 accent 令牌（与 TocPage 同源；不改全局 style.css）。 */
 .qen-title { font-size: var(--text-base); }
 .qen-hint { font-size: var(--text-xs); }
 .qen-btn { font-size: var(--text-xs); }
