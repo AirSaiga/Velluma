@@ -1,11 +1,21 @@
 /**
- * 应用路由（V3.1 F1 新建）。
+ * 应用路由。
  *
- * 五个顶层目的地（规格 §3）：
- * - /library            书架
- * - /workspace/:bookId/:chapterId?  写作台（★ 主视图）
- * - /outline/:bookId    大纲板
- * - /insights/:bookId   数据
+ * 八个页面入口：
+ * - /library                          案头（书架 + 唯一建书入口）
+ * - /workspace/:bookId/:chapterId?    稿纸写作台（NLE-ADF 作者主导协作，★ 主视图）
+ * - /canvas/:bookId/:chapterId?       故事画布（railKey=workspace 的第二种写作形态）
+ * - /story-create                     新建作品（短篇 / 长篇统一入口）
+ * - /outline/:bookId                  大纲板（有画布的书只读）
+ * - /style/:bookId                    文风页
+ * - /world/:bookId                    世界设定 / 真相层
+ * - /insights/:bookId                 审读（成本 / 质量 / 用量）
+ *
+ * 兼容 redirect（无独立页面，旧深链一律重定向）：
+ * - /                 → /library
+ * - /workspace        → /library（缺 bookId 的旧深链）
+ * - /bible/:bookId    → 世界页（设定中心已整体退役）
+ * - /canon/:bookId    → 世界页「真相」格（query panel=canon；独立脑图页已退役）
  *
  * 模式：createWebHashHistory —— Electron 打包后 file:// 加载 dist/index.html，
  * hash 路由刷新不 404，开发与生产行为一致。

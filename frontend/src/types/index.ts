@@ -36,14 +36,6 @@ export type PacingStyle = 'slow_burn' | 'balanced' | 'fast_paced'
 // 推理模式努力程度类型
 export type ReasoningEffortLevel = 'xhigh' | 'high' | 'medium' | 'low' | 'minimal' | 'none'
 
-// 推理模式配置接口
-export interface ReasoningConfig {
-  enabled: boolean
-  effort: ReasoningEffortLevel
-  max_tokens?: number
-  exclude: boolean
-}
-
 export interface Character {
   id: string
   name: string
@@ -75,23 +67,6 @@ export interface Chapter {
   author_intent?: string
 }
 
-export interface LegacyAsset {
-  id: string
-  name: string
-  category: string
-  description: string
-  visual_features?: string
-  functional_features?: string
-  origin_story?: string
-  current_owner_id?: string
-  status?: string
-}
-
-export interface ChapterAssetLink {
-  chapter_id: string
-  asset_id: string
-}
-
 export interface Relationship {
   id?: string
   source_char_id: string
@@ -99,95 +74,6 @@ export interface Relationship {
   relation_type: string
   affinity_score: number
   interaction_prompt: string
-}
-
-export interface GenerateChapterRequest {
-  chapter_id: string
-  api_key: string
-  base_url?: string
-  model?: string
-  reasoning_model?: string  // 高逻辑模型
-  creative_model?: string   // 高创意模型
-}
-
-export interface GenerateChapterAgenticPayload extends GenerateChapterRequest {
-  // === 编辑模式（已统一为意图驱动）===
-  editor_mode?: 'intent'
-  
-  // === V3.8 高层语义参数（基础模式推荐）===
-  memory_strategy?: 'recent_only' | 'balanced_reference' | 'deep_dive'
-  creativity_level?: 'strict_prompt' | 'balanced_creation' | 'wild_imagination'
-  refinement_depth?: 'light' | 'standard' | 'deep'
-  
-  word_count: number
-  max_iterations: number
-  rag_top_k: number
-  rag_alpha: number
-  rag_beta: number
-  rag_gamma: number
-  rag_lambda: number
-  fast_mode?: boolean
-  skip_minor_refine?: boolean
-  author_intent?: string
-  tension_level?: number
-  pacing_style?: PacingStyle
-  force_parallel_prose?: boolean
-  // 单模型模式的推理模式配置
-  reasoning_config?: ReasoningConfig
-  // 双模型模式的推理模式配置
-  reasoning_model_reasoning_config?: ReasoningConfig
-  creative_model_reasoning_config?: ReasoningConfig
-}
-
-export interface GenerateChapterAgenticPayloadWithBeats extends GenerateChapterAgenticPayload {
-  beats: ConfirmedStoryBeat[]
-}
-
-export interface ConfirmedStoryBeat {
-  position: number
-  beat_id?: string
-  summary: string
-  location?: string
-  pov_character?: string
-  pov_mode?: 'single' | 'ensemble' | 'omniscient'  // V3.6
-  pov_characters?: string[]                          // V3.6
-  pov_aperture?: string                              // V3.5
-  action_summary?: string
-  worldbuilding_instruction?: string
-  entry_state?: string
-  exit_state?: string
-  red_lines: string[]
-  word_count_target: number
-  target_words: number
-  hook_ids: string[]
-}
-
-// Beat 编辑器状态（UI 层扩展字段）
-export interface BeatEditorItem extends ConfirmedStoryBeat {
-  openingState: string
-  stoppingState: string
-  forbiddenEventsText: string
-}
-
-export interface GenerateChapterAgenticPreviewResponse {
-  beats: ConfirmedStoryBeat[]
-}
-
-export interface GenerateChapterAgenticWithBeatsPayload extends GenerateChapterAgenticPayload {
-  beats: ConfirmedStoryBeat[]
-}
-
-export interface AgenticFormState {
-  word_count: number
-  memory_span: 'recent_only' | 'balanced_reference' | 'deep_dive'
-  creativity_level: 'strict_prompt' | 'balanced_creation' | 'wild_imagination'
-  progression_preference: 'focus_scene_action' | 'push_mainline'
-  refinement_depth: 'light' | 'standard' | 'deep'
-  rag_lambda: number
-  author_intent: string
-  tension_level: number
-  pacing_style: PacingStyle
-  force_parallel_prose: boolean
 }
 
 export type InspirationIdeaType = 'plot_twist' | 'key_conflict' | 'new_hook' | 'smooth_narrative'
@@ -199,230 +85,9 @@ export interface InspirationIdea {
   impact: string
 }
 
-export interface InspirationResponse {
-  inspirations: InspirationIdea[]
-}
-
-export interface InspirationRequest {
-  book_id: string
-  chapter_id: string
-  current_context_snippet: string
-  active_character_ids: string[]
-  temperature: number
-  api_key: string
-  base_url?: string
-  model?: string
-}
-
-// === 大纲澄清相关相关类型 (Clarification Agent) ===
-
-// 新增：澄清问题选项接口
-export interface ClarificationOption {
-  label: string
-  value: string
-}
-
-// 新增：结构化澄清问题接口
-export interface ClarifyingQuestion {
-  id: string
-  question: string
-  options: ClarificationOption[]
-}
-
-export interface ClarifyOutlineRequest {
-  chapter_id: string
-  ambiguous_text: string
-  api_key: string
-  base_url?: string
-  model?: string
-  author_intent?: string
-  user_instruction?: string  // 新增：用户针对系统澄清问题的补充说明或回答
-  previous_issues?: string[] // 新增：上一轮识别出的问题列表
-}
-
-export interface ClarifyOutlineResponse {
-  is_ambiguous: boolean              // 是否存在歧义或信息缺失
-  identified_issues?: string[]       // 识别到的具体问题列表
-  clarifying_questions?: ClarifyingQuestion[] // 新增：需要用户回答的结构化澄清问题
-  clarification_suggestions?: string[] // 提供给用户的澄清建议/问题
-  refined_text?: string              // AI修正后的大纲文本
-  error?: string                     // 解析异常时的错误信息
-}
-
-// === 双轨生成架构相关类型 (Dual Track Architecture V3.5) ===
-
-export interface DualTrackGenerationRequest extends GenerateChapterAgenticPayload {
-  beats?: ConfirmedStoryBeat[]
-  enable_sketch_track?: boolean
-  enable_adversarial_alignment?: boolean
-  use_sketch_for_refinement?: boolean
-  alignment_threshold?: number
-  sketch_ratio?: number
-  sketch_model?: string
-}
-
-export interface BeatDraftResult {
-  beat_id: string
-  beat_index: number
-  scene_intent: Record<string, any>
-  subconscious_thought: string
-  draft_chunk: string
-  prompts?: any[]
-  mcts_rollout?: any[]
-}
-
-export interface SketchSegment {
-  beat_index: number
-  beat_id?: string
-  text: string
-  transition_to_next?: string
-}
-
-export interface SketchEmotionPoint {
-  beat_index?: number
-  emotion?: string
-  intensity?: number
-  [key: string]: any
-}
-
-export interface SketchResult {
-  sketch_text: string
-  word_count: number
-  prompts?: any[]
-  // CP4.2：速写骨架分段（蓝图 §4.5），供 SketchEditorPanel 展示 + 编辑
-  segments?: SketchSegment[]
-  emotion_arc?: SketchEmotionPoint[]
-}
-
-// CP4.2：SKETCH_DONE SSE 事件的 segments payload（与 SketchSegment 对齐，但字段都可选）
-export interface SketchDonePayload {
-  segments_count: number
-  segments?: SketchSegment[]
-  emotion_arc?: SketchEmotionPoint[]
-  sketch_text_preview?: string
-}
-
-export interface AdjustmentPlan {
-  alignment_score: number
-  analysis_prompts?: any[]
-  [key: string]: any
-}
-
-export interface DualTrackResult {
-  final_text: string
-  beat_drafts: BeatDraftResult[]
-  stitched_draft: string
-  sketch_result?: SketchResult
-  adjustment_plan?: AdjustmentPlan
-  stats: Record<string, any>
-  debug_info: Record<string, any>
-}
-
-// === 人物提取相关类型 (Character Extraction V3.7) ===
-
-export interface ExtractedCharacterInfo {
-  name: string
-  is_new: boolean
-  existing_id?: string
-  description: string
-  role_type: 'protagonist' | 'antagonist' | 'supporting' | 'minor'
-  aliases: string[]
-  first_appearance: boolean
-  importance_level: number
-}
-
-export interface InferredRelationshipInfo {
-  source_name: string
-  target_name: string
-  relation_type: string
-  description: string
-  affinity_score: number
-  is_new: boolean
-}
-
-export interface CharacterExtractionSummary {
-  extracted_characters: ExtractedCharacterInfo[]
-  new_characters_count: number
-  existing_characters_count: number
-  inferred_relationships: InferredRelationshipInfo[]
-  chapter_entity_links: string[]
-}
-
-export interface PublishChapterResponse {
-  chapter_id: string
-  status: string
-  summary?: string
-  character_updates: Array<{
-    character_id: string
-    character_name: string
-    old_state: string
-    new_state: string
-  }>
-  world_snapshot?: Record<string, any>
-  character_extraction?: CharacterExtractionSummary
-}
-
 // ============================================================
-// CP2.5 新增类型 - Phase 1 合并闸门 + 文风体系
+// CP2.5 新增类型 - 文风体系
 // ============================================================
-
-// ---- 章节卡（ChapterCard，合并闸门核心）----
-
-export interface MustHitEvent {
-  event: string
-  emotion?: string | null
-  must: boolean
-}
-
-export interface InvolvedCharacter {
-  name: string
-  entry?: string | null
-  exit?: string | null
-}
-
-export interface ForeshadowOp {
-  action: 'plant' | 'advance' | 'payoff' | 'drop'
-  ledger_id?: string | null
-  note: string
-}
-
-export interface ChapterCardContinuity {
-  from_chapter?: number | null
-  time_gap?: string | null
-  location?: string | null
-}
-
-export interface ChapterCard {
-  id?: string
-  book_id?: string
-  chapter_id?: string | null
-  chapter_number: number
-  purpose?: string | null
-  must_hit_events: MustHitEvent[]
-  involved_characters: InvolvedCharacter[]
-  foreshadow_ops: ForeshadowOp[]
-  continuity: ChapterCardContinuity
-  word_target: number
-  pacing: 'fast' | 'medium' | 'slow'
-  tension: number
-  style_override_id?: string | null
-  status?: 'draft' | 'confirmed' | 'generating' | 'done'
-}
-
-// ---- Plan 联合预览/确认 ----
-
-export interface PlanPreviewResponse {
-  chapter_card: ChapterCard
-  beats: ConfirmedStoryBeat[]
-  degraded?: { reason: string; action: string; detail?: string } | null
-  debug_prompt?: any
-}
-
-export interface PlanConfirmRequest {
-  chapter_card_fields: Partial<ChapterCard>
-  beats: ConfirmedStoryBeat[]
-  word_count?: number
-}
 
 // ---- 文风卡（StyleCard）----
 
@@ -449,8 +114,6 @@ export interface StyleCard {
   created_at?: string
   updated_at?: string
 }
-
-export type StyleKnobKey = 'rhythm' | 'register' | 'density' | 'warmth'
 
 export interface StyleExtractResponse {
   positive_profile: Record<string, string>

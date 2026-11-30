@@ -1,163 +1,50 @@
 /**
- * 统一生成会话（V3.1 F3 新建，规格 §11.2）。
+ * 统一生成会话（NLE-ADF 3.0 adaptive 写作路径的会话状态 + 键位编排）。
  *
- * 职责：adaptive 写作路径的会话状态机（键位编排/幽灵/卡舱）+ 键位工具（清脂）。
+ * 职责：
+ * - 双轴会话状态（authorLane / aiLane / adaptiveMode）与 adaptive 产物持有；
+ * - 幽灵草稿 / 走向卡舱 / 沉淀 / 清脂的键位状态机（捕获阶段）；
+ * - 章节绑定（loadForChapter）与 adaptive 注入器接线。
  *
- * 【已拔除 2026-09-12】V4.1 Refinery 两阶段精修（startRefinery/confirmRefinery）
- * 随写后检查收敛批整体退役——docs/reports/post-writing-checks-audit.md；其手术原语
- * 后端迁 services/text_surgery/（ADF 一致性守卫消费），读者反馈收编
- * /adaptive/reader-feedback。
+ * 引擎现状：BS-ADF 已归档、V4.1 Refinery 已拔除；V3.2 ADF 引擎在后端保留，
+ * 但三者均无前端入口（见 backend/_deprecated 与 frontend/_deprecated/README.md）。
+ * 旧单轴状态机（stage / generating / stepProgress / engine）的写入点早已全部消失，
+ * 只剩字段与 localStorage 快照在自转；2026-11-30 批次 2A 把字段、快照与不可达分支一并删除。
  *
- * 引擎：BS-ADF 步进模式（.start，消费 BSADF_STAGE/ADF_ANCHOR_DESIGNED/... 事件）。
- * V3.1 Unified 引擎后端已剥离（/generate 端点不存在），相关死代码（startUnified 等）已删除。
- * V3.2 ADF 整章生成入口（start/startAdf/adfApi.streamGenerate）已移除，前端不再有 ADF UI 入口。
- *
- * BS-ADF 引擎（/generate-bsadf）当前只以「步进模式」运行：
- * 【已归档 2026-08-29】BS-ADF 步进链路（startBeat/advanceBeat/重渲/轮询自愈）整体退役，
- * 详见 backend/_deprecated 与 frontend 归档清单（_deprecated/README）。
- *
- * 会话状态机（stage，最小拔除后仅存 idle 写入点——旧 done/refining/auditing
- * 写入全随 Refinery 退役，字段保留供快照兼容与旧分支清理批次处理）：
- *   idle → tier_classifying → ... → done / error
- *
- * 关键产物（UI 订阅）：
- * - tierDecision：定档结果（高潮章/转折章/推进章/过渡章 + 理由）
- * - stepProgress：当前步骤（阶段名 + 进度）
+ * 现行写作路径只有一条：作者进章节打字 → enterAdaptive → authorLane=composing，
+ * 辅助层 useAdaptiveAssist 负责感知/续写/沉淀/完稿；session 不做整章管线、
+ * 不持久化会话快照。
  */
-import { ref, computed, watch, onMounted, onUnmounted, type Ref, type ComputedRef } from 'vue'
-import { chapterApi, type AdfEngine, type BeatSlot } from '../../../services/api/domain'
+import { ref, watch, onMounted, onUnmounted, type Ref } from 'vue'
+import { chapterApi } from '../../../services/api/domain'
 import { useToast } from '../../../composables/useToast'
 import { chapterEditorHandle } from '../../chapter-editor/editorHandle'
-import { noHistory } from '../../chapter-editor/noHistory'
 import {
-  ghostActive, ghostSource, ghostDirty,
-  beginGhost, appendGhost, ghostText, commitGhost, evaporateGhost,
+  ghostActive, commitGhost, evaporateGhost,
   parkGhost, discardParkedGhost, parkedContainsCursor, adoptParkedGhost,
   tryReviveGhost, ghostActionReady, ghostParked, ghostStreaming,
 } from './useGhostDraft'
 import {
   sparkDockVisible, attachedParts,
-  setSparkDockGate, setSparkParts, sparkParts, sparkSelectedIndex,
+  setSparkDockGate, sparkParts, sparkSelectedIndex,
   hideSparkDock, stashSparkDock, clearAttachedParts, attachSparkPart, setSparkSticky, moveSparkSelection,
-  type SparkPart,
 } from './useSparkDock'
 import { beatDockVisible, beatCards, showBeatDock, hideBeatDock } from './useBeatDock'
 import { assistEnabled } from './useAssistEnabled'
 import { defatParagraphAtCursor } from '../../../shared/utils/defat'
 
-// ============================================================
-// localStorage 持久化层（按 chapterId 存快照，进入章节即恢复）
-// ============================================================
-// 设计意图：解决"切路由/刷新后侧边栏产物全丢"——
-// session 的所有产物 ref（锚点/前置条件/审计/精修结果等）随 WorkspaceView 卸载而 GC，
-// 此处将其序列化为 JSON 存 localStorage，进入章节时恢复。
-// 警示：生成中途刷新无法恢复进行中的 LLM 调用，只能恢复已有产物；
-// 恢复时中断态（generating=true / stage 非 done）强制归正为 done，避免假"生成中"。
-
-const _STORAGE_PREFIX = 'velluma:gensess:'
-const _SNAPSHOT_VERSION = 1
-
-/** 可序列化的会话快照（ref 值的子集——排除瞬时态） */
-interface SessionSnapshot {
-  v: number
-  chapterId: string
-  stage: SessionStage
-  engine: AdfEngine
-  stepProgress: StepProgress | null
-  // 保存时间戳（供调试/未来做过期清理）
-  savedAt: number
-}
-
-/** 从 localStorage 加载某章的会话快照（无则返回 null） */
-function _loadSnapshot(chapterId: string): SessionSnapshot | null {
-  try {
-    const raw = localStorage.getItem(_STORAGE_PREFIX + chapterId)
-    if (!raw) return null
-    const snap = JSON.parse(raw) as SessionSnapshot
-    if (snap.v !== _SNAPSHOT_VERSION) return null  // 版本不匹配则丢弃
-    return snap
-  } catch {
-    return null  // JSON 解析失败静默（localStorage 可能被外部污染）
-  }
-}
-
-/** 保存某章的会话快照到 localStorage（失败静默，不阻塞生成） */
-function _saveSnapshot(chapterId: string, snap: Omit<SessionSnapshot, 'v' | 'chapterId' | 'savedAt'>) {
-  try {
-    const full: SessionSnapshot = {
-      ...snap,
-      v: _SNAPSHOT_VERSION,
-      chapterId,
-      savedAt: Date.now(),
-    }
-    localStorage.setItem(_STORAGE_PREFIX + chapterId, JSON.stringify(full))
-  } catch {
-    // localStorage 满 / 序列化失败：静默，持久化是尽力而为
-  }
-}
-
-/** 清除某章的快照 */
-function _clearSnapshot(chapterId: string) {
-  try {
-    localStorage.removeItem(_STORAGE_PREFIX + chapterId)
-  } catch {
-    // 静默
-  }
-}
-
-/** 会话阶段 */
-export type SessionStage =
-  | 'idle'
-  | 'tier_classifying' // 定档中
-  | 'tier_decided' // 定档完成，等用户确认/自动推进
-  | 'setup_growing' // 铺垫结构生长中
-  | 'zone_writing' // 分区写作（蓄势段 + 铺陈段）
-  | 'assembling' // 组装
-  | 'auditing' // 审校
-  | 'refining' // 精修
-  | 'beat_pending' // 槽位卡已生成，等作者编辑（Track B 单次暂停态，分支选择内嵌其中）
-  | 'beat_rendering' // 作者确认后，后台顺序渲染各段
-  | 'beat_stepping' // NLE-ADF：正在逐段步进（某段就绪等空格推进）
-  | 'beat_branch_choosing' // NLE-ADF：步进态遇 DDE 岔路门，等作者选走向
-  | 'beat_authoring' // NLE-ADF 2.0 作者模式：拍已打开，等作者写碎片/微缝合/召唤代笔
-  | 'done' // 完成
-  | 'error'
-
-/** 步骤进度（驱动右栏步骤条） */
-export interface StepProgress {
-  /** 当前阶段标签（写作语言，如"蓄势段"/"铺陈段"/"组装"/"审校"） */
-  label: string
-  /** 当前段索引（如蓄势段 1/2 中的 1） */
-  index?: number
-  /** 总段数 */
-  total?: number
-  /** 所属分区（development/buildup） */
-  zone?: string
-}
-
 export interface GenerationSession {
   // 状态
-  stage: Ref<SessionStage>
-  generating: Ref<boolean>
+  /** 最近一次键位工具失败的原因（深度清脂等）；各入口负责清空 */
   error: Ref<string | null>
-  stepProgress: Ref<StepProgress | null>
-  engine: Ref<AdfEngine>
-  // 产物
-  // V3.2 ADF 专用产物
-  // 派生
-  isTerminal: ComputedRef<boolean>
-  /** 渲染阶段「当前任务」焦点（驱动右栏焦点条；纯派生，不持久化） */
-  // 控制
-  cancel: () => void
-  reset: () => void
+  /** 绑定当前章节（进入章节时调；currentChapterId 供 defatSelection 的 chapter 上下文） */
   loadForChapter: (chapterId: string) => void
-  persist: () => void
   // ===== NLE-ADF 3.0 双轴状态机（自适应融合写作台） =====
   /** 作者轴（前台主线）：idle/composing/ghostStitching/settling */
   authorLane: Ref<'idle' | 'composing' | 'ghostStitching' | 'settling'>
   /** AI 轴（后台）：dormant/perceiving/suggesting/assisting/digesting/analyzing */
   aiLane: Ref<'dormant' | 'perceiving' | 'suggesting' | 'assisting' | 'digesting' | 'analyzing'>
-  /** 自适应模式开关：true=新流程（作者主导+辅助层），false=旧 step 路径 */
+  /** 自适应模式开关：true=作者主导 + 辅助层（现行唯一写作路径），false=未激活 */
   adaptiveMode: Ref<boolean>
   /** 章节级字数目标（沉淀基准） */
   chapterTargetWords: Ref<number>
@@ -173,7 +60,7 @@ export interface GenerationSession {
   settleResult: Ref<import('../../../services/api/domain/adaptive.api').SettleResult | null>
   /** 激活自适应写作（作者进章节打字时调；不跑整章管线，只激活辅助层） */
   enterAdaptive: (chapterId: string) => void
-  /** 退出自适应模式（切回旧 step 路径或 idle） */
+  /** 退出自适应模式（作者轴/AI 轴回到未激活的 idle） */
   exitAdaptive: () => void
   /** 注入 adaptive 续写函数（由 useAdaptiveAssist 注入，键位状态机调用） */
   setAdaptiveContinue: (fn: ((mode: 'stitch' | 'continue', parts: Array<{ text: string; direction?: string; slot?: string }>) => void) | null) => void
@@ -192,20 +79,15 @@ export interface GenerationSession {
 }
 
 export function useGenerationSession(): GenerationSession {
-  const stage = ref<SessionStage>('idle')
-  const generating = ref(false)
   const error = ref<string | null>(null)
-  const stepProgress = ref<StepProgress | null>(null)
-  const engine = ref<AdfEngine>('v3.2')
 
   // ===== NLE-ADF 3.0 双轴状态机 =====
   // 作者轴（前台主线）：idle（空章/未激活）→ composing（自由写作，辅助激活）
   //   → ghostStitching（幽灵草稿流入中）→ settling（沉淀锁定，短暂忙态）
-  // 与 stage（旧单轴，保留为 legacy step 路径）并行，不互相阻塞。
   const authorLane = ref<'idle' | 'composing' | 'ghostStitching' | 'settling'>('idle')
   // AI 轴（后台）：dormant → perceiving/suggesting/assisting/digesting/analyzing
   const aiLane = ref<'dormant' | 'perceiving' | 'suggesting' | 'assisting' | 'digesting' | 'analyzing'>('dormant')
-  // 自适应模式开关：true = 走新流程（作者主导 + 辅助层），false = 走旧 step 路径
+  // 自适应模式开关：true = 作者主导 + 辅助层（现行唯一写作路径），false = 未激活
   const adaptiveMode = ref(false)
   // 章节级字数目标（沉淀基准，作者可设定；默认 2000）
   const chapterTargetWords = ref(2000)
@@ -220,250 +102,71 @@ export function useGenerationSession(): GenerationSession {
   // 沉淀抽取结果（涌现实体 + 冲突，settleCurrent 写入，InspectorPanel 渲染）
   const settleResult = ref<import('../../../services/api/domain/adaptive.api').SettleResult | null>(null)
 
-  /** 最近一次完成来自哪条流程（供完成弹窗区分标题） */
-  /** 本次生成开始时间戳（ms），onDone 时计算耗时；不持久化（刷新后无法准确恢复） */
-  let startedAt: number | null = null
-
-  // ============================================================
-  // NLE-ADF 2.0 作者模式：拍创作（碎片 + 微缝合 + 代笔 + 锁拍）
-  // ============================================================
-  // 与裁决模式的分工：裁决模式是"AI 渲整段 → 人裁"（BEAT_RENDER_READY 驱动）；
-  // 作者模式是"人写碎片 → AI 缝合补质感 → 人锁拍"（BEAT_AUTHORING_OPEN 驱动）。
-  // 碎片与幽灵草稿是纯画布状态（真实文档文本 + GhostDraftMark），锁拍前零后端流量；
-  // Ctrl+Enter 锁拍才经 advanceBeat lock_with_text 走后端（抽状态卡 + 记忆倒灌）。
-  const authoringEnabled = ref(false)
-  const authoringBeatId = ref<string | null>(null)
-  const authoringBeatCard = ref<BeatSlot | null>(null)
-  const stitching = ref(false)
-  const fragmentCounts = ref<Record<string, number>>({})
-  // 拍创作区基线（PM 文档位置）：AUTHORING_OPEN 时记录文档末尾位置，此后作者的
-  // 所有输入/缝合/代笔稿都在此位置之后——锁拍取 [base, docEnd] 区间为 authorText。
-  let authoringBasePos = 0
-  // 碎片锚点：上一个已锁碎片的结束位置（下一次缝合的碎片 = [锚点, 光标] 区间文本）。
-  let fragmentAnchorPos = 0
-  // 拍基线栈（back 回拨恢复文档用）：{beatId, basePos}。AUTHORING_OPEN 压栈/复用。
-  const beatBaseStack: Array<{ beatId: string; basePos: number }> = []
-  let stitchAbort: AbortController | null = null
-  // 零门槛开局基线：本拍首个 AUTHORING_OPEN 时若本章是"近空白新章"（freshCanvas），
-  // 创作区基线取文档开头（0）——开局自由书写的文字全部归入拍 0，
-  // 防 COMPLETE 覆盖落库时丢失开局文字。
-  let _freshCanvas = false
-
   // Spark Dock 接线：可展示门。
-  // NLE-ADF 3.0：gate 从 stage 解耦——自适应 composing 态（authorLane）也激活，
-  // 让作者自由写作时就能吸附零件（零件源从 perceive 端点供给，不再依赖拍卡）。
-  // 旧路径（beat_authoring/tier_classifying/setup_growing）保留兼容。
+  // NLE-ADF 3.0：gate 从旧 stage 解耦——自适应 composing 态（authorLane）即激活，
+  // 让作者自由写作时就能吸附零件（零件源从 perceive 端点供给）。
   setSparkDockGate(() => {
-    if (ghostActive.value || stitching.value) return false
-    // 自适应模式：composing 态激活
-    if (adaptiveMode.value && authorLane.value === 'composing') return true
-    // 旧路径：拍创作态激活
-    if (authoringEnabled.value && (
-      stage.value === 'beat_authoring'
-      || stage.value === 'tier_classifying'
-      || stage.value === 'setup_growing'
-    )) return true
-    return false
+    if (ghostActive.value) return false
+    return adaptiveMode.value && authorLane.value === 'composing'
   })
-  watch(authoringBeatCard, (card) => {
-    const parts: SparkPart[] = []
-    if (card) {
-      for (const anchor of card.key_anchors || []) {
-        parts.push({ key: `a:${anchor}`, kind: 'anchor', icon: '⚙️', text: anchor })
-      }
-      if (card.text_carrier) {
-        parts.push({ key: `c:${card.text_carrier}`, kind: 'carrier', icon: '💬', text: card.text_carrier })
-      }
-    }
-    setSparkParts(parts)
-    // 换拍即清空上一拍的吸附意图（零件语境已变）
-    clearAttachedParts()
-    hideSparkDock()
-  }, { immediate: true })
 
+  /** 03 三键：Tab 转正——幽灵落成正文（章节内瞬态复位见 _resetGhostTransient）。 */
   function commitGhostFragment(): boolean {
     if (!ghostActive.value) return false
     commitGhost()
-    const editor = chapterEditorHandle.value
-    fragmentAnchorPos = editor ? editor.state.selection.from : fragmentAnchorPos
-    const id = authoringBeatId.value
-    if (id) {
-      const newCount = (fragmentCounts.value[id] || 0) + 1
-      fragmentCounts.value = { ...fragmentCounts.value, [id]: newCount }
-      _snapshotFragment(id, newCount)
-    }
     return true
   }
 
   /** 03 三键「上膛」判定：流式中（中止流）或灌完缓冲窗内 → 按键只打断不采纳。
-   *  返回 true=事件已被吃掉（未上膛，调用方直接 return）。判据在 useGhostDraft
-   *  的 ghostStreaming（begin→GHOST_DONE）——session 的 stitching 是旧路径
-   *  遗物从未置真，不能当流式判据（交叉验证修正）。 */
+   *  返回 true=事件已被吃掉（未上膛，调用方直接 return）。判据是 useGhostDraft 的
+   *  ghostStreaming（begin→GHOST_DONE）；旧会话的 stitching 标记已随批次 2A 删除。 */
   function ghostArmedGuard(): boolean {
     if (ghostActionReady()) return false
     if (ghostStreaming.value) _adaptiveAbortFn?.()  // 只打断：中止流式，已灌部分留待裁决
     return true
   }
 
-  // ===== 碎片快照（幽灵时间轴回拨的数据源） =====
-  // 每次碎片锁死存一份完整文档纯文本（章级体量，快照极便宜）。
-  // 划轨 = 全量恢复该时刻文档——语义直白：回到那一次锁死的瞬间。
-  interface FragmentSnapshot {
-    beatId: string
-    count: number
-    text: string
-  }
-  const fragmentSnapshots = ref<FragmentSnapshot[]>([])
-
-  function _snapshotFragment(beatId: string, count: number) {
-    const editor = chapterEditorHandle.value
-    if (!editor) return
-    const text = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n\n')
-    // 丢弃本拍更靠后的快照（回拨后再写是新的时间线分支）
-    fragmentSnapshots.value = fragmentSnapshots.value.filter(
-      (s) => !(s.beatId === beatId && s.count >= count),
-    )
-    fragmentSnapshots.value.push({ beatId, count, text })
-  }
-
-  
-
-  /** 作者模式瞬时段态复位（终态/取消/切章/重置共用）。 */
-  function _resetAuthoringTransient() {
-    authoringBeatId.value = null
-    authoringBeatCard.value = null
-    stitching.value = false
-    if (stitchAbort) { stitchAbort.abort(); stitchAbort = null }
-    fragmentCounts.value = {}
-    fragmentSnapshots.value = []
-    beatBaseStack.length = 0
-    // 防御：复位时幽灵草稿不该存在；存在即蒸发（AI 临时元素零残留）；
-    // 暂留段同理让位（03 三键：复位=离开本章，暂留不跨章）
+  /** 章节内 AI 瞬态复位（进入/切换章节共用）：幽灵草稿与暂留段都不跨章。 */
+  function _resetGhostTransient() {
     if (ghostActive.value) evaporateGhost()
     if (ghostParked.value) discardParkedGhost()
   }
 
-  let abortController: AbortController | null = null
-  let currentChapterId: string | null = null  // 当前 session 绑定的章节（用于持久化 key）
+  let currentChapterId: string | null = null  // 当前绑定的章节（defatSelection 的 chapter 上下文）
 
-  const isTerminal = computed(() => stage.value === 'done' || stage.value === 'error')
-
-  // ---- 持久化：把当前产物序列化到 localStorage ----
-
-  /** 收集当前 ref 值为快照（不含版本/章节/时间戳，由 _saveSnapshot 补） */
-  function _collectSnapshot() {
-    return {
-      stage: stage.value,
-      engine: engine.value,
-      stepProgress: stepProgress.value,
-    }
-  }
-
-  /** 持久化当前状态到 localStorage（当前绑定的章节） */
-  function persist() {
-    if (currentChapterId) {
-      _saveSnapshot(currentChapterId, _collectSnapshot())
-    }
-  }
-
-  /** 加载并恢复某章的上次会话产物（进入章节时调用）。
+  /** 绑定当前章节（进入章节时调用）。
    *
-   * 恢复语义（用户决策"按章节保留，进入即恢复"）：
-   * - 有快照：恢复所有产物 ref。中断态（generating / 非 done 的 stage）强制归正：
-   *   stage→done，generating 不设（保持 false），因为刷新后无法续上 LLM 调用。
-   * - 无快照：reset 到 idle（新章节或从未生成过）。
-   * - 切换到不同章节：先 persist 旧章，再 load 新章。
+   * 只做三件事：绑定 chapterId、清残留 error、复位章节内幽灵/暂留瞬态。
+   * 不再读写 velluma:gensess 快照——旧引擎的 stage/engine/stepProgress 已整体退役
+   * （2026-11-30 批次 2A），没有可恢复的会话产物；adaptive 产物由辅助层自持。
    */
   function loadForChapter(chapterId: string) {
-    // 切换章节：先中止在途 SSE（2026-09-01 页面逻辑审查修复：注释一直声称
-    // 「取消可能进行中的步进运行」但代码从未做——精修手术流式中途切章，旧章
-    // 的流会继续往会话 ref 灌内容，新章界面显示旧章的手术进度/流文本，跨章
-    // 污染窗口一直开到流跑完。abort 在 sse.ts 按非错误静默结束，不触发 onError），
-    // 再把当前章的状态存下来
-    if (currentChapterId && currentChapterId !== chapterId) {
-      if (abortController) {
-        abortController.abort()
-        abortController = null
-      }
-      generating.value = false
-      persist()
-    }
     currentChapterId = chapterId
-    const snap = _loadSnapshot(chapterId)
-    if (!snap) {
-      // 无历史：重置为干净的 idle
-      _resetInternal()
-      currentChapterId = chapterId
-      return
-    }
-    // 恢复产物
-    engine.value = snap.engine
-    stepProgress.value = snap.stepProgress
-    // 旧引擎快照字段（BS-ADF/ADF 产物）已随 2026-08-29 归档移除——旧快照里的
-    // 对应数据静默丢弃；瞬时段态统一复位（run 已失效，不复位会残留到目标章）。
-    _resetAuthoringTransient()
-    // 中断态归正：刷新后无法续 LLM；Refinery 退役后 stage 的 done/refining 写入点
-    // 已全部消失，恢复一律归 idle（旧快照里可能存着 done——其产物字段已随本批
-    // 退役，恢复成 done 只会显示假状态）。stepProgress 同理清空（旧进度是失效的）。
-    stepProgress.value = null
-    stage.value = 'idle'
-    generating.value = false
     error.value = null
-  }
-
-  /** 内部 reset（不触碰 currentChapterId，不 persist） */
-  function _resetInternal() {
-    stage.value = 'idle'
-    generating.value = false
-    error.value = null
-    stepProgress.value = null
-    engine.value = 'v3.2'
-    // 风险3修复：清理步进轮询定时器 + 清空 steppingRunId（防止拆卸后永久轮询）
-    authoringEnabled.value = false
-    _resetAuthoringTransient()
-  }
-
-  
-
-  function cancel() {
-    if (abortController) {
-      abortController.abort()
-      abortController = null
-    }
-    generating.value = false
-    stage.value = 'idle'
-    error.value = null // 清空残留错误（取消/关闭即用户主动放弃）
+    _resetGhostTransient()
   }
 
   // ============================================================
   // NLE-ADF 3.0 自适应融合模式（作者主导写作 + AI 柔性共生）
   // ============================================================
-  // 与旧 step 路径的根本区别：不跑整章管线、不预设拍划分。
-  // 作者进章节打字即激活 composing，辅助层（useAdaptiveAssist）据此挂载。
-  // 双轴 authorLane/aiLane 与 stage 并行——adaptive 模式下 stage 保持 idle，
-  // 旧 step 路径已随 BS-ADF 归档移除（2026-08-29）——adaptive 是唯一写作路径。
+  // 不跑整章管线、不预设拍划分：作者进章节打字即激活 composing，
+  // 辅助层（useAdaptiveAssist）据此挂载感知/续写/沉淀。
 
   /** 激活自适应写作模式。
    *  作者进章节开始打字时调。
    *  不跑定档/锚点/分镜管线——作者轴置 composing，辅助层据此挂载。 */
   function enterAdaptive(chapterId: string) {
     if (adaptiveMode.value && authorLane.value === 'composing') return  // 已激活
-    // 若旧管线在跑，先取消（adaptive 与 step 互斥）
-    if (generating.value && stage.value !== 'idle') {
-      if (abortController) { abortController.abort(); abortController = null }
-      generating.value = false
-    }
     currentChapterId = chapterId
     adaptiveMode.value = true
     authorLane.value = 'composing'
     aiLane.value = 'dormant'
-    stage.value = 'idle'  // adaptive 模式下 stage 不参与（保持 idle）
     error.value = null
     adaptiveSuggestions.value = []
     planSuggestions.value = null
   }
 
-  /** 退出自适应模式（切回 idle 或旧 step 路径）。
+  /** 退出自适应模式（作者轴/AI 轴回到未激活）。
    *  清空 adaptive 瞬态，保留已沉淀的动态拍记录与 emergentFacts。 */
   function exitAdaptive() {
     adaptiveMode.value = false
@@ -525,19 +228,7 @@ export function useGenerationSession(): GenerationSession {
     _adaptiveAbortFn = fn
   }
 
-  function reset() {
-    if (abortController) {
-      abortController.abort()
-      abortController = null
-    }
-    // 清除当前章节的持久化快照（reset = 主动放弃产物）
-    if (currentChapterId) {
-      _clearSnapshot(currentChapterId)
-    }
-    _resetInternal()
-  }
-
-  // ===== NLE-ADF 2.0 作者模式键位（捕获阶段） =====
+  // ===== 写作键位（捕获阶段：幽灵/卡舱/沉淀/清脂） =====
   // 深度清脂防重入标记（LLM 洗涤期间重复按 Alt+Shift+↓ 不叠加调用）
   let _deepDefatting = false
 
@@ -659,12 +350,9 @@ export function useGenerationSession(): GenerationSession {
       }
     }
     // AI 辅助关闭（纯手写模式）：adaptive 分支全部不介入（Space 恢复普通空格、
-    // Tab/Ctrl+Space/数字键/Ctrl+Enter 不拦截）。旧步进/创作路径（作者显式起的
-    // 「规划本章」）不受影响。
+    // Tab/Ctrl+Space/数字键/Ctrl+Enter 不拦截）。
     const adaptiveComposing = assistEnabled.value && adaptiveMode.value && authorLane.value === 'composing'
-    const inAuthoringContext = stage.value === 'beat_authoring'
-      || (stage.value === 'beat_stepping' && authoringEnabled.value)
-      || ghostActive.value
+    const inAuthoringContext = ghostActive.value
       // NLE-ADF 3.0：adaptive composing 态——作者在正文编辑器里写，
       // Space（缝合/续写）/ Enter（Ctrl+沉淀）/ 数字（吸附）必须在捕获阶段拦截，
       // 否则 ProMirror 在 bubble 阶段先把 Space/Enter 插进文档，拦截失效。
@@ -799,93 +487,64 @@ export function useGenerationSession(): GenerationSession {
     // 注意：旧版中文输入法可能占用 Ctrl+Space 切换——若用户反馈冲突，备选改 Alt+J。
     if (e.code === 'Space' && (e.ctrlKey || e.metaKey)
       && adaptiveComposing
-      && !ghostActive.value && !stitching.value) {
+      && !ghostActive.value) {
       e.preventDefault()
       e.stopPropagation()
       showBeatDock()
       return
     }
-    // Space 三分流（作者模式会话激活期才介入；普通编辑永不拦截）：
-    //   吸附栏有零件 = 微缝合；创作态空段落 = 召唤代笔；有碎片 = 裸补全
-    // NLE-ADF 3.0：adaptive composing 态也介入，走 adaptive 续写注入器。
-    const spaceActive = !ghostActive.value && !stitching.value && (
-      // 旧路径：拍创作态
-      (authoringEnabled.value && (
-        stage.value === 'beat_authoring'
-        || stage.value === 'tier_classifying'
-        || stage.value === 'setup_growing'
-      ))
-      // 新路径：adaptive composing 态
-      || adaptiveComposing
-    )
+    // Space（adaptive composing 态才介入；普通编辑永不拦截）：
+    //   吸附栏有零件 = 缝合续写；否则顺句续写。
+    // 旧步进/作者模式的 Space 分支（吸附缝合/空行代笔/裸补全）已随 BS-ADF / ADF
+    // 归档移除（2026-08-29）；adaptive 是唯一写作路径。
+    const spaceActive = !ghostActive.value && adaptiveComposing
     if (e.code === 'Space' && spaceActive) {
       const editor = chapterEditorHandle.value
       if (!editor) return
-      // adaptive 模式分支：零件吸附 → 缝合续写；否则顺句续写
-      if (adaptiveComposing) {
-        if (attachedParts.value.length) {
-          e.preventDefault()
-          e.stopPropagation()
-          _adaptiveContinueFn?.('stitch', attachedParts.value.map((p) => ({ text: p.text, direction: p.direction, slot: p.source })))
-          // 缝合触发：清吸附意图 + 藏舱让位幽灵（2026-08-28 修复：此前 hideSparkDock
-          // 直接退出舱、且 setSparkSticky 全工程零调用——「连续吸附多件缝合」从未生效，
-          // 打一个字舱就永久消失，每件都要重新停顿 4s/Tab 唤醒。现改为 sticky+stash：
-          // 视觉上藏（避免与幽灵草稿重叠），幽灵落定（Tab/Esc）后自动弹回，
-          // 打字不再收舱——Esc 关舱仍是唯一退出 sticky 的手动出口）
-          clearAttachedParts()
-          setSparkSticky()
-          stashSparkDock()
-          return
-        }
-        const $fromAd = editor.state.selection.$from
-        if ($fromAd.parent.textContent.trim() !== '') {
-          e.preventDefault()
-          e.stopPropagation()
-          // 03 找回窗：Esc 蒸发后短窗内重按 Space 原样重现上一枚幽灵（不重新生成）
-          if (tryReviveGhost()) return
-          _adaptiveContinueFn?.('continue', [])
-          // 顺句续写同样藏舱让位幽灵（2026-08-29 实测事故：此分支漏了
-          // sticky+stash——幽灵流式插入触发编辑器活动，非 sticky 态走
-          // hideSparkDock 连 sticky 一并清掉，Space 后侧栏零件直接蒸发，
-          // 幽灵落定后的回弹钩子查 sticky=false 永不弹回；缝合分支 08-28
-          // 修过，顺句分支漏网，同款语义补齐）
-          setSparkSticky()
-          stashSparkDock()
-          return
-        }
-        return  // 空行 + 无零件：不拦截（adaptive 模式不召唤代笔，由作者主动）
+      if (attachedParts.value.length) {
+        e.preventDefault()
+        e.stopPropagation()
+        _adaptiveContinueFn?.('stitch', attachedParts.value.map((p) => ({ text: p.text, direction: p.direction, slot: p.source })))
+        // 缝合触发：清吸附意图 + 藏舱让位幽灵（2026-08-28 修复：此前 hideSparkDock
+        // 直接退出舱、且 setSparkSticky 全工程零调用——「连续吸附多件缝合」从未生效，
+        // 打一个字舱就永久消失，每件都要重新停顿 4s/Tab 唤醒。现改为 sticky+stash：
+        // 视觉上藏（避免与幽灵草稿重叠），幽灵落定（Tab/Esc）后自动弹回，
+        // 打字不再收舱——Esc 关舱仍是唯一退出 sticky 的手动出口）
+        clearAttachedParts()
+        setSparkSticky()
+        stashSparkDock()
+        return
       }
-      // BS-ADF 归档：旧步进路径的 Space 分支（吸附缝合/空行代笔/裸补全）已移除；
-      // adaptive 分支在前已 return，此处放行默认空格
+      const $fromAd = editor.state.selection.$from
+      if ($fromAd.parent.textContent.trim() !== '') {
+        e.preventDefault()
+        e.stopPropagation()
+        // 03 找回窗：Esc 蒸发后短窗内重按 Space 原样重现上一枚幽灵（不重新生成）
+        if (tryReviveGhost()) return
+        _adaptiveContinueFn?.('continue', [])
+        // 顺句续写同样藏舱让位幽灵（2026-08-29 实测事故：此分支漏了
+        // sticky+stash——幽灵流式插入触发编辑器活动，非 sticky 态走
+        // hideSparkDock 连 sticky 一并清掉，Space 后侧栏零件直接蒸发，
+        // 幽灵落定后的回弹钩子查 sticky=false 永不弹回；缝合分支 08-28
+        // 修过，顺句分支漏网，同款语义补齐）
+        setSparkSticky()
+        stashSparkDock()
+        return
+      }
+      return  // 空行 + 无零件：不拦截（adaptive 模式不召唤代笔，由作者主动）
     }
   }
   onMounted(() => window.addEventListener('keydown', _authoringKeyHandler, true))
   onUnmounted(() => {
-    // 卸载即中止在途 SSE：否则流继续跑到终态事件，期间 mutate 已卸载 session
-    // 的 ref（有界泄漏）；主动 abort 在 sse.ts 按非错误静默结束
-    if (abortController) {
-      abortController.abort()
-      abortController = null
-    }
+    // 只摘键位监听：adaptive 在飞 SSE 的中止由 useAdaptiveAssist.detach 负责
+    // （旧生成管线的 abortController 已随批次 2A 删除）。
     window.removeEventListener('keydown', _authoringKeyHandler, true)
   })
 
   return {
-    stage,
-    generating,
     error,
-    stepProgress,
-    engine,
-    // BS-ADF
-    // NLE-ADF 步进
-    // rerender-beat 成功后的待落库正文信号（WorkspaceView watch → 落库）
-    // NLE-ADF 2.0 作者模式
-    isTerminal,
-    cancel,
-    reset,
-    // 持久化：进入章节时调 loadForChapter 恢复上次产物
+    // 章节绑定：进入章节时调（不再恢复旧会话快照）
     loadForChapter,
-    persist,
     // NLE-ADF 3.0 双轴状态机（自适应融合）
     authorLane,
     aiLane,

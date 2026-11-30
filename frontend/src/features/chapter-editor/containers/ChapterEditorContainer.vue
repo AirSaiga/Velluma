@@ -21,7 +21,6 @@ const props = defineProps<{
   wordCount?: number
   /** AI 状态短句（08 期 §4.2：顶栏退役后透传至页面头 meta 行） */
   aiStateLabel?: string
-  aiStateError?: boolean
 }>()
 
 const emit = defineEmits(['update-chapter', 'update-meta-collapsed', 'refresh-characters', 'editor-entity-focus', 'retry-save'])
@@ -64,7 +63,6 @@ defineExpose({
     :draft-available="props.draftAvailable"
     :word-count="props.wordCount"
     :ai-state-label="props.aiStateLabel"
-    :ai-state-error="props.aiStateError"
     @retry-save="() => emit('retry-save')"
   >
     <template #page-top><slot name="page-top" /></template>

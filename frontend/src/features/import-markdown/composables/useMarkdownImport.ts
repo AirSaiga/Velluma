@@ -40,13 +40,6 @@ export interface ImportEntry {
   error?: string
 }
 
-/** 文件读取结果（含跳过的空文件提示） */
-export interface IngestResult {
-  entries: ImportEntry[]
-  /** 被跳过的文件名（空文件或读取失败） */
-  skipped: { fileName: string; reason: string }[]
-}
-
 /** 向导步骤 */
 export type ImportStep = 'select' | 'preview' | 'importing' | 'done'
 

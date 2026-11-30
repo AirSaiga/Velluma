@@ -93,12 +93,6 @@ export function setFindSearch(editor: Editor, patch: Partial<FindSearchState>): 
   editor.view.dispatch(editor.state.tr.setMeta(EDITOR_FIND_KEY, patch))
 }
 
-/** 读取搜索态（条组件与快捷键共用；无插件时返回空态）。 */
-export function readFindSearch(editor: Editor | null | undefined): FindSearchState {
-  const state = editor?.state ? EDITOR_FIND_KEY.getState(editor.state) : null
-  return state || { term: '', caseSensitive: false, activeIndex: 0 }
-}
-
 export const EditorFind = Extension.create({
   name: 'editorFind',
 

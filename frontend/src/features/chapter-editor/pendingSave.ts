@@ -5,8 +5,8 @@
  * 而完稿体检以库内正文为审计对象。若防抖窗口内发枪，审计读到缺末尾的旧稿——
  * 屏上的最后一句没进库，残句检查会把完整句误报成「没写完的句子」。
  *
- * 本模块以单例注册处解耦四层组件链（WorkspaceView → ChapterEditor →
- * ChapterEditorContainer → useChapterEditorContainer）：容器登记冲刷回调，
+ * 本模块以单例注册处解耦组件链（WorkspaceView → ChapterEditorContainer
+ * → useChapterEditorContainer）：容器登记冲刷回调，
  * WorkspaceView 登记在飞保存 Promise；消费方先 flush() 同步触发挂起保存，
  * 再 await settled() 等写库返回，保证发枪时 库内正文 = 屏上正文。
  */

@@ -9,8 +9,6 @@
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
-export type BookMenuAction = 'edit' | 'delete' | 'backup' | 'import' | 'canvas'
-
 export function useBookMenu() {
   const menuOpen = ref(false)
   const menuRef = ref<HTMLElement | null>(null)

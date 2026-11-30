@@ -11,4 +11,5 @@
 - `domain -> stream`
 - `domain -> transport`
 - `stream -> transport`
-- 上层容器只依赖 `domain`，不直接调用 `transport` 与 `stream`。
+- 业务请求优先经 `domain`；`presentation` 禁止直接调用 `transport` 与 `stream`。
+- 基础设施 composable 如确需基础地址，可直接依赖 `transport`（现有 `useMapEdit` 先例），不得把 transport 当成业务状态机的新入口。

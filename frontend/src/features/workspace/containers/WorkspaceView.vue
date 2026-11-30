@@ -10,7 +10,7 @@
  */
 import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import ChapterEditor from '../../../components/ChapterEditor.vue'
+import ChapterEditorContainer from '../../chapter-editor/containers/ChapterEditorContainer.vue'
 import Icon from '../../../components/Icon.vue'
 import PerceptionBand from '../presentation/PerceptionBand.vue'
 import ChapterSpine from '../presentation/ChapterSpine.vue'
@@ -304,7 +304,6 @@ const showIgnition = computed(() =>
   assistEnabled.value  // AI 辅助关闭（纯手写模式）时不弹点火卡
   && !!selectedChapter.value
   && chapterTextEmpty.value
-  && !session.generating.value
   && !ghostActive.value
   && session.aiLane.value === 'dormant'
   && dismissedIgnitionChapterId.value !== selectedChapter.value.id
@@ -417,9 +416,9 @@ const lastSavedAt = ref<Date | null>(null)
 const lastFailedSave = ref<FailedSavePayload | null>(null)
 const draftAvailable = ref(false)
 
-// 生成/精修失败：统一弹 error toast（技术原文经 formatGenerationError 归类为可读文案）。
-// 不再消费后即清空——error 原文需存活到 stage 离开 error（Overlay/Stepper 错误卡据此
-// 展示真实原因）；各入口（retry/cancel/loadForChapter 等）已负责清空。
+// 键位工具 / adaptive 失败：统一弹 error toast（技术原文经 formatGenerationError 归类为可读文案）。
+// error 原文保留到下一次 loadForChapter 或成功路径显式清空（session 已无 stage 状态，
+// 不再有「离开 error 态」的说法）。
 watch(() => session.error.value, (err) => {
   if (err) {
     console.error('[生成错误]', err)
@@ -427,12 +426,9 @@ watch(() => session.error.value, (err) => {
   }
 })
 
-// 【已拔除 2026-09-12】stage='done' → 整章覆写监听随 Refinery 退役（本注释即档案）：
-// 它是「未过目抛光稿直灌画布（noHistory 不可撤销）+ 跨章覆写」风险链的前端入口
-// （docs/reports/post-writing-checks-audit.md §3.5）；stage 的 done 写入点已随 confirmRefinery
-// 一并消失，本监听成为不可达死代码。
-
-// 旧 rerender-beat 落库 watch 已随 BS-ADF 步进链路归档移除（2026-08-29）
+// 旧整章管线遗留（2026-09-12 Refinery 退役 / 2026-08-29 BS-ADF 归档）：
+// stage='done' 整章覆写监听、rerender-beat 落库 watch 均已移除；session 的
+// stage 字段本身也已在 2026-11-30 批次 2A 删除（不再有可恢复的旧会话状态）。
 
 // 同步路由 bookId 到 store
 watch(
@@ -775,27 +771,18 @@ watch(chapterEditorHandle, (editor, prev) => {
 }, { immediate: true })
 
 // 页面头 meta 行 AI 状态件（08 期 §4.1，顶栏状态丸转世，文案=07 表 A1/A2 原文）：
-// 只保留与 adaptive / 润色相关的进行态。adaptive 模式下跟随 aiLane；
-// 其余时间只在润色/出错时显字，平时留空不打扰（空态整件缺席）。
+// 只跟随 adaptive 的 aiLane；未激活自适应时空态留空不打扰（空态整件缺席）。
 const aiStateLabel = computed(() => {
-  if (session.adaptiveMode.value) {
-    switch (session.aiLane.value) {
-      case 'perceiving': return 'AI 正在看你写的'
-      case 'suggesting': return '走向卡备好了 · Ctrl+Space'
-      case 'assisting': return '正在往下写…'
-      case 'digesting': return '正在整理新设定…'
-      case 'analyzing': return '正在通读全章…'
-      default: return ''
-    }
-  }
-  switch (session.stage.value) {
-    case 'refining': return '润色中…'
-    case 'auditing': return '正在检查全文…'
-    case 'error': return '生成失败'
+  if (!session.adaptiveMode.value) return ''
+  switch (session.aiLane.value) {
+    case 'perceiving': return 'AI 正在看你写的'
+    case 'suggesting': return '走向卡备好了 · Ctrl+Space'
+    case 'assisting': return '正在往下写…'
+    case 'digesting': return '正在整理新设定…'
+    case 'analyzing': return '正在通读全章…'
     default: return ''
   }
 })
-const aiStateError = computed(() => session.stage.value === 'error')
 
 // Spark Dock 兜底件已移除：原注入的是角色名（"林尘"），与卡片舱"镜头特写碎片"
 // 定位冲突（碎片应是 6-12 字画面，非角色名）。卡片舱现仅显示后端 dock_generator
@@ -808,18 +795,12 @@ watch(
 )
 
 // ============================================================
-// NLE-ADF 2.0 零门槛冷启动（隐形预生成）
+// NLE-ADF 3.0 辅助层激活（作者进章节打字 ≥4 字即激活）
 // ============================================================
-// 设计契约：作者在新章节直接开写，不需要点任何"生成"按钮——停顿 1.5s 后
-// 后台自动起生成管线（Phase 1-4b 与打字并行），拍打开时 Spark Dock 自然亮起。
-// 门禁（防误触/防烧调用）：
-//   1) 仅"新章开写"场景：载入时正文 < 50 字（既有章节的修订不触发）
-//   2) stage=idle 且无进行中任务（已有会话/已完成章节不触发）
-//   3) 确有一定量新输入（≥4 字，防载入即触发）
-//   4) 每章每次会话至多自动起一次
-// NLE-ADF 3.0：作者进章节打字即激活自适应写作模式（取代旧冷启动跑整章管线）。
-// 不跑定档/锚点/分镜——只把 authorLane 置 composing，辅助层（useAdaptiveAssist）
-// 据此挂载 perceive/续写/沉淀能力。旧 step 路径已随 BS-ADF 归档移除——adaptive 是唯一写作路径。
+// 作者不需要点任何"生成"按钮：确有新输入（≥4 字，防载入即触发/防误触）时把
+// authorLane 置 composing，辅助层（useAdaptiveAssist）据此挂载 perceive/续写/沉淀
+// 能力；每章每次会话至多激活一次。旧冷启动跑整章管线与旧 step 路径已随 BS-ADF
+// 归档移除；ADF 引擎在后端保留，但前端无整章生成入口。
 let _activatedChapterId: string | null = null
 
 watch(selectedChapter, (ch, prev) => {
@@ -859,8 +840,6 @@ const MIN_ACTIVATE_CHARS = 4
 /** 激活指定章节的 adaptive 辅助层（幂等）。打字 ≥4 字与 Tab 显式召唤共用入口。 */
 function _activateChapterAssist(chapterId: string) {
   if (_activatedChapterId === chapterId) return  // 已激活
-  // 旧管线在跑则不抢（作者主动选了规划模式）
-  if (session.generating.value && session.stage.value !== 'idle') return
   const editor = chapterEditorHandle.value
   const typed = editor ? editor.state.doc.textContent.trim().length : 0
   if (typed < MIN_ACTIVATE_CHARS) return  // 够 4 字才激活（空章防误触——空章走点火卡冷启动）
@@ -878,8 +857,6 @@ watch(chapterEditorHandle, (editor, prev) => {
   prev?.off('update', _onAuthorActivity)
   editor?.on('update', _onAuthorActivity)
 }, { immediate: true })
-
-const chapterEditorRef = ref<any>(null)
 
 async function createChapter() {
   const maxNumber =
@@ -1161,11 +1138,10 @@ async function confirmDeleteChapter(ch: Chapter) {
     :class="{ 'workspace-view--drawer-pinned': effectivePinned, 'workspace-view--typing': isTyping }"
   >
     <main class="editor-area">
-      <!-- 编辑器（复用 ChapterEditorContainer 全套；点火卡经 page-top 槽入纸页首） -->
+      <!-- 编辑器（ChapterEditorContainer 全套；点火卡经 page-top 槽入纸页首） -->
       <div v-if="selectedChapter" class="editor-host">
         <div class="editor-main">
-          <ChapterEditor
-            ref="chapterEditorRef"
+          <ChapterEditorContainer
             :selected-chapter="selectedChapter"
             :characters="characters"
             :api-config="apiConfig"
@@ -1175,7 +1151,6 @@ async function confirmDeleteChapter(ch: Chapter) {
             :draft-available="draftAvailable"
             :word-count="wordCount"
             :ai-state-label="aiStateLabel"
-            :ai-state-error="aiStateError"
             @update-chapter="handleUpdateChapter"
             @retry-save="retrySave"
             @refresh-characters="handleRefreshCharacters"
@@ -1197,7 +1172,7 @@ async function confirmDeleteChapter(ch: Chapter) {
                 @dismiss="onIgnitionDismiss"
               />
             </template>
-          </ChapterEditor>
+          </ChapterEditorContainer>
         </div>
         <!-- 纸左页边批注（08 期 §4.7 几何迁移：圆点守行高 + 覆态读卡右开）；不占布局宽，纸列零位移 -->
         <PerceptionBand
@@ -1402,7 +1377,7 @@ async function confirmDeleteChapter(ch: Chapter) {
   position: relative;
 }
 
-/* 正文主区（ChapterEditor）：flex-grow 填满可用宽——splitpanes 时代由 Pane 给定
+/* 正文主区（ChapterEditorContainer）：flex-grow 填满可用宽——splitpanes 时代由 Pane 给定
    宽度，flex: 0 1 auto 在单栏 flex 行里会塌缩成内容固有宽（纸列曾实测 526px，
    冻结几何 880 失守）；grow 后由 max-width 60rem 封顶、内层 max-w-880 收纸列。 */
 .editor-main {

@@ -40,7 +40,6 @@ const props = defineProps<{
   wordCount?: number
   /** AI 状态短句（08 期 §4.2 N9：顶栏退役后住进页面头 meta 行；文案=07 期表 A1/A2 原句） */
   aiStateLabel?: string
-  aiStateError?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -170,7 +169,7 @@ function menuClearForeignStyles() {
               aria-label="重试保存本章（用刚才失败的那份内容重试）"
               @click="emit('retry-save')"
             >重试保存</button>
-            <span v-if="aiStateLabel" class="page-head__ai" :class="{ 'page-head__ai--error': aiStateError }" aria-live="polite"><span class="page-head__ai-dot"></span>{{ aiStateLabel }}</span>
+            <span v-if="aiStateLabel" class="page-head__ai" aria-live="polite"><span class="page-head__ai-dot"></span>{{ aiStateLabel }}</span>
             <div ref="actionMenuRef" class="page-head__actions">
               <button
                 class="page-head__menu-btn"
@@ -389,14 +388,6 @@ function menuClearForeignStyles() {
   animation: state-pill-pulse 1.6s ease-in-out infinite;
   flex-shrink: 0;
 }
-.page-head__ai--error {
-  color: var(--danger);
-}
-.page-head__ai--error .page-head__ai-dot {
-  background: var(--danger);
-  animation: none;
-}
-
 .page-head__actions {
   position: relative;
   margin-left: auto;

@@ -48,7 +48,7 @@ let _lastEvaporated: { text: string; source: GhostSource; ts: number } | null = 
 
 /** 真流式标志（03 三键「未灌完不上膛」的判据）：beginGhost 起、GHOST_DONE 止。
  *  区别于 ghostActive（幽灵在屏到采纳/蒸发为止）——流式只是其中前半程；
- *  session 的 stitching ref 是旧路径遗物从未置真，不能当判据。 */
+ *  这也是唯一判据（旧会话的 stitching 标记已随 2026-11-30 批次 2A 删除）。 */
 export const ghostStreaming = ref(false)
 
 /** 灌完缓冲窗（GHOST_DONE 后短窗内按键不触发采纳——防生成延迟期误触） */

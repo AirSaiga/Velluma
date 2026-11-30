@@ -68,7 +68,16 @@
     "extraResources": [
       {
         "from": "../backend",
-        "to": "backend"
+        "to": "backend",
+        "filter": [
+          "**/*",
+          "!**/_deprecated{,/**/*}",
+          "!**/__pycache__{,/**/*}",
+          "!**/*.pyc",
+          "!**/test_*.py",
+          "!**/conftest.py",
+          "!**/testkit.py"
+        ]
       },
       {
         "from": "../LICENSE",
