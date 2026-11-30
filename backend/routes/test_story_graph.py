@@ -23,6 +23,7 @@ import backend.services.story_graph.candidates as C
 import backend.services.story_graph.graph_context as GC
 import backend.services.story_graph.proposals as PR
 from backend.core.dependencies import get_db
+from backend.services.workflows.short_story.state import content_hash
 from backend.services.workflows.short_story.testkit import FakeResult, make_stack, seed_book_chapter
 
 from backend.services.story_graph.testkit import section, seed_graph
@@ -413,6 +414,72 @@ def test_candidate_progress_endpoint_reports_stage_and_calls():
     assert out == {**out, "stage": "reconcile", "calls": 2}
     C._PROGRESS.pop("probe-1", None)
     assert client.get(f"/api/story-nodes/00000000-0000-4000-8000-000000000000/text-candidates/progress", params={"request_id": "x"}).status_code == 404
+
+
+def test_step_scoped_candidates_over_http(monkeypatch):
+    """三种写作范围走现有端点（不新增平行端点）：write_step / write_remaining 的
+    服务端目标推导、采纳事务与 409 守卫；旧整场接口不变。"""
+    _engine, maker = make_stack()
+    client = make_client(maker)
+    calls = _patch(monkeypatch, [
+        FakeResult(TEXT), FakeResult(RECONCILE),
+        FakeResult("第二步：旧友停住脚步。"), FakeResult(RECONCILE),
+    ])
+
+    async def seed():
+        async with maker() as db:
+            book, chapter = await seed_book_chapter(db)
+            return str(book.id), str(chapter.id)
+    book_id, chapter_id = asyncio.run(seed())
+    body = client.post(f"/api/books/{book_id}/story-graph",
+                       json={"premise": "雨夜", "first_scene": {"title": "末班车", "summary": "他回到旧线路"}}).json()
+    gid, sid = body["graph"]["id"], body["nodes"][0]["id"]
+    rev = body["graph"]["revision"]
+    r = _changes(client, gid, [{"op": "set_direction", "node_id": sid, "direction_state": "approved"}], rev)
+    assert r.status_code == 200, r.text
+    rev = r.json()["graph"]["revision"]
+    beats = []
+    for title in ("开场", "转折"):
+        r = _changes(client, gid, [{"op": "add_node", "node": {"kind": "beat", "parent_id": sid,
+                                                              "direction_state": "approved", "title": title}}], rev)
+        assert r.status_code == 200, r.text
+        rev = r.json()["graph"]["revision"]
+        beats = [n["id"] for n in r.json()["nodes"] if n["kind"] == "beat"]
+    # 当前步：服务端推导目标（前端不传 beat id）
+    r = client.post(f"/api/story-nodes/{sid}/text-candidates",
+                    json={"mode": "write_step", "request_id": "http-step-1"})
+    assert r.status_code == 200, r.text
+    cand = r.json()
+    assert cand["structure_snapshot"]["writing_scope"] == "beat"
+    assert cand["structure_snapshot"]["target_beat_ids"] == [beats[0]]
+    assert cand["status"] == "pending"
+    assert _chapter_html(maker, chapter_id) in ("", None)  # 生成不改正文
+    r = client.post(f"/api/story-text-candidates/{cand['id']}/apply", json={})
+    assert r.status_code == 200, r.text
+    payload = r.json()
+    nodes = {n["id"]: n for n in payload["nodes"]}
+    assert nodes[beats[0]]["content_state"] == "accepted" and nodes[sid]["content_state"] == "draft"
+    assert "林尘把伞" in (_chapter_html(maker, chapter_id) or "")
+    # 剩余步骤：只追加，不替换已写前缀
+    r = client.post(f"/api/story-nodes/{sid}/text-candidates",
+                    json={"mode": "write_remaining", "request_id": "http-rem-1"})
+    assert r.status_code == 200, r.text
+    rem = r.json()
+    assert rem["structure_snapshot"]["writing_scope"] == "remaining"
+    assert rem["structure_snapshot"]["target_beat_ids"] == [beats[1]]
+    r = client.post(f"/api/story-text-candidates/{rem['id']}/apply", json={})
+    assert r.status_code == 200, r.text
+    html = _chapter_html(maker, chapter_id) or ""
+    assert html.count("林尘把伞") == 1 and html.count("旧友停住脚步") == 1
+    # 认可整场后不能再写当前步 / 剩余步骤（作者语言 409）
+    rev = r.json()["graph"]["revision"]
+    r = _changes(client, gid, [{"op": "accept_node", "node_id": sid}], rev, base_content_hash=content_hash(html))
+    assert r.status_code == 200, r.text
+    for mode, rid in (("write_step", "http-step-2"), ("write_remaining", "http-rem-2")):
+        resp = client.post(f"/api/story-nodes/{sid}/text-candidates", json={"mode": mode, "request_id": rid})
+        assert resp.status_code == 409
+        assert resp.json()["detail"]["code"] == "scene_accepted"
+    assert len(calls) == 4  # 两次候选各一次正文 + 一次对账；拒绝路径零模型调用
 
 
 async def _set_outline(maker, book_id, outline):

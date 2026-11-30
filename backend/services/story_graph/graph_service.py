@@ -37,6 +37,7 @@ from backend.services.workflows.short_story.state import content_hash
 
 from . import scene_blocks as SB
 from . import structure as S
+from . import progression as PG
 
 logger = logging.getLogger("backend.services.story_graph")
 
@@ -750,6 +751,10 @@ async def apply_changes(db, graph: StoryGraph, body: Dict[str, Any]) -> Dict[str
                 results.append({"op": op, "node_id": str(node.id)})
             elif op == "update_node":
                 node = await _get_node(db, graph, _resolve(raw.get("node_id")))
+                if node.kind == S.KIND_BEAT and node.content_state == S.CONTENT_ACCEPTED:
+                    # 已完成前缀锁定（设计 §9.4）：accepted 步骤的普通编辑/删除/重排必须由服务端拒绝
+                    raise GraphError("这一步已经写入进度，不能再改：可以修改后续步骤，或在正文里直接修改",
+                                     409, code="accepted_beat_locked")
                 fields = _clean_node_fields(raw.get("fields") or {})
                 fields.pop("kind", None)
                 fields.pop("direction_state", None)
@@ -828,6 +833,12 @@ async def apply_changes(db, graph: StoryGraph, body: Dict[str, Any]) -> Dict[str
                 results.append({"op": op, **info})
             elif op == "accept_node":
                 node = await _get_node(db, graph, _resolve(raw.get("node_id")))
+                if node.kind == S.KIND_BEAT:
+                    # 亲笔进度确认：只认当前第一个未写步骤，不改正文、不跳步、不认可整场
+                    info = await _accept_beat_progress(db, graph, node)
+                    structural = True
+                    results.append({"op": op, **info})
+                    continue
                 ch = chapters.get(str(node.chapter_id)) if node.chapter_id else None
                 if ch is None:
                     raise GraphError("该场景未归属章节，不能认可正文", 409)
@@ -839,6 +850,11 @@ async def apply_changes(db, graph: StoryGraph, body: Dict[str, Any]) -> Dict[str
                 node.revision = int(node.revision or 1) + 1
                 structural = True
                 results.append({"op": op, "node_id": str(node.id), "content_state": node.content_state})
+            elif op == "reset_beat_progress":
+                node = await _get_node(db, graph, _resolve(raw.get("node_id")))
+                info = await _reset_beat_progress(db, graph, node)
+                structural = True
+                results.append({"op": op, **info})
             elif op == "acknowledge_review":
                 node = await _get_node(db, graph, _resolve(raw.get("node_id")))
                 if node.content_state != S.CONTENT_NEEDS_REVIEW:
@@ -849,7 +865,12 @@ async def apply_changes(db, graph: StoryGraph, body: Dict[str, Any]) -> Dict[str
                 block, _st = SB.unique_block((ch.content_text if ch else "") or "", str(node.id))
                 if block is None:
                     raise GraphError("这一场没有可用的正文，无法标记无需修改", 409)
-                node.content_state = S.CONTENT_ACCEPTED
+                # 部分完成的逐步场景「按新方向继续」只能回到 draft；若仍有剩余步骤，
+                # 置 accepted 会把后续 write_step / write_remaining 全部封死。旧场景没有
+                # 已确认步骤前缀时仍维持原行为回 accepted（设计 §7.1）。
+                child_dicts = [S.node_dict(b) for b in await _children(db, node.id)]
+                continue_partial = PG.has_step_progress(child_dicts) and bool(PG.remaining_beats(child_dicts))
+                node.content_state = S.CONTENT_DRAFT if continue_partial else S.CONTENT_ACCEPTED
                 node.needs_review_reason = None
                 node.revision = int(node.revision or 1) + 1
                 structural = True
@@ -962,6 +983,10 @@ async def _set_direction(db, graph: StoryGraph, node: StoryNode, direction: Any,
     target = S.clean_direction(direction, default="")
     if not target:
         raise GraphError("direction_state 只能是 proposed / approved / discarded / superseded", 422)
+    if node.kind == S.KIND_BEAT and node.content_state == S.CONTENT_ACCEPTED and target in (
+            S.DIRECTION_DISCARDED, S.DIRECTION_SUPERSEDED, S.DIRECTION_PROPOSED):
+        raise GraphError("这一步已经写入进度，不能删除或退回建议：可以修改后续步骤，或在正文里直接修改",
+                         409, code="accepted_beat_locked")
     if node.kind == S.KIND_SCENE and target == S.DIRECTION_APPROVED and not node.chapter_id:
         raise GraphError("已确认的场景必须归属一章", 422)
     node.direction_state = target
@@ -1170,6 +1195,9 @@ async def _move_written_sections(html: str, new_order: Sequence[str], node_dicts
 async def _remove_node(db, graph: StoryGraph, raw: Dict[str, Any], body: Dict[str, Any],
                        chapters: Dict[str, Chapter], nodes: Sequence[StoryNode], edges: List[StoryEdge], _resolve) -> Dict[str, Any]:
     node = await _get_node(db, graph, _resolve(raw.get("node_id")))
+    if node.kind == S.KIND_BEAT and node.content_state == S.CONTENT_ACCEPTED:
+        raise GraphError("这一步已经写入进度，不能删除：可以修改后续步骤，或在正文里直接修改",
+                         409, code="accepted_beat_locked")
     written = node.content_state in S.WRITTEN_STATES
     chapter = chapters.get(str(node.chapter_id)) if node.chapter_id else None
     block, st = (SB.unique_block(chapter.content_text or "", str(node.id)) if chapter else (None, {"status": "missing"}))
@@ -1246,6 +1274,78 @@ async def _resolve_ownership(db, graph: StoryGraph, node: StoryNode, raw: Dict[s
         node.revision = int(node.revision or 1) + 1
         return {"node_id": str(node.id), "action": action, "content_state": node.content_state}
     raise GraphError("action 只能是 keep_direction 或 rebind", 422)
+
+
+async def _accept_beat_progress(db, graph: StoryGraph, beat: StoryNode) -> Dict[str, Any]:
+    """作者明确「这一步我已亲笔写好」：只把当前第一个未写步骤置 accepted。
+
+    要求（设计 §6 / §9.4）：父场景 approved、在 Chapter 里有唯一且非空的正文块；
+    不识别、不修改任何正文；不能跳步；scene 保持 draft（不自动认可整场）。
+    """
+    if beat.parent_id is None:
+        raise GraphError("只有场景内部的步骤能确认写作进度", 422)
+    scene = await db.get(StoryNode, beat.parent_id)
+    if scene is None or str(scene.graph_id) != str(graph.id) or scene.kind != S.KIND_SCENE:
+        raise GraphError("这一步的所属场景不存在或不属于这张图", 404)
+    if beat.direction_state != S.DIRECTION_APPROVED:
+        raise GraphError("这一步还是建议、尚未确认：先在步骤里保留为已确认步骤", 409, code="beat_not_approved")
+    if scene.direction_state != S.DIRECTION_APPROVED:
+        raise GraphError("这一场还没有确认方向：先确认方向再确认步骤进度", 409, code="not_approved")
+    if beat.content_state == S.CONTENT_ACCEPTED:
+        raise GraphError("这一步已经确认过了，不需要重复确认", 409, code="already_accepted")
+    if scene.content_state == S.CONTENT_ACCEPTED:
+        raise GraphError("这一场已经认可：步骤进度只作计划，不再逐步确认", 409, code="scene_accepted")
+    chapter = await db.get(Chapter, scene.chapter_id) if scene.chapter_id else None
+    if chapter is None or str(chapter.book_id) != str(graph.book_id):
+        raise GraphError("这一场没有归属章节，不能确认步骤进度", 409)
+    block, _st = SB.unique_block(chapter.content_text or "", str(scene.id))
+    if block is None or SB.visible_chars(SB.scene_inner(chapter.content_text or "", block)) <= 0:
+        raise GraphError(
+            "这一场的正文里没有唯一且非空的场景块：先确保正文已保存，或「重新核对步骤进度」后再确认",
+            409, code="progress_untrusted",
+        )
+    rows = await _children(db, scene.id)
+    approved = sorted(
+        [r for r in rows if r.direction_state == S.DIRECTION_APPROVED],
+        key=lambda r: (int(r.position or 0), str(r.created_at), str(r.id)),
+    )
+    current = next((r for r in approved if r.content_state != S.CONTENT_ACCEPTED), None)
+    if current is None or str(current.id) != str(beat.id):
+        raise GraphError("只能确认当前第一个还没写的步骤，不能跳过前面的步骤", 409, code="beat_out_of_order")
+    beat.content_state = S.CONTENT_ACCEPTED
+    beat.revision = int(beat.revision or 1) + 1
+    return {"node_id": str(beat.id), "parent_id": str(scene.id), "content_state": beat.content_state,
+            "writing_scope": PG.SCOPE_BEAT}
+
+
+async def _reset_beat_progress(db, graph: StoryGraph, scene: StoryNode) -> Dict[str, Any]:
+    """显式修复步骤进度（设计 §6 / §9.4）：仅在正文丢失/清空导致进度不可信时，
+    把本场 approved 步骤的 content_state 重置为 empty；正文一字不动。"""
+    if scene.kind != S.KIND_SCENE:
+        raise GraphError("reset_beat_progress 只作用于作品层场景", 422)
+    if not scene.chapter_id:
+        raise GraphError("这一场没有归属章节，不能核对步骤进度", 409)
+    chapter = await db.get(Chapter, scene.chapter_id)
+    if chapter is None or str(chapter.book_id) != str(graph.book_id):
+        raise GraphError("章节不存在或不属于这本书", 404)
+    block, _st = SB.unique_block(chapter.content_text or "", str(scene.id))
+    has_text = block is not None and SB.visible_chars(SB.scene_inner(chapter.content_text or "", block)) > 0
+    rows = await _children(db, scene.id)
+    approved = [r for r in rows if r.direction_state == S.DIRECTION_APPROVED]
+    accepted = [r for r in approved if r.content_state == S.CONTENT_ACCEPTED]
+    if not accepted:
+        raise GraphError("这一场还没有步骤进度需要核对", 409, code="no_step_progress")
+    if has_text:
+        raise GraphError("正文与步骤进度一致，不需要重新核对；正文没有动", 409, code="progress_trusted")
+    for row in approved:
+        row.content_state = S.CONTENT_EMPTY
+        row.revision = int(row.revision or 1) + 1
+    if scene.content_state in (S.CONTENT_ACCEPTED, S.CONTENT_NEEDS_REVIEW):
+        scene.content_state = S.CONTENT_EMPTY
+        scene.needs_review_reason = None
+    scene.revision = int(scene.revision or 1) + 1
+    return {"node_id": str(scene.id), "reset_beat_ids": [str(r.id) for r in accepted],
+            "content_state": scene.content_state, "writing_scope": PG.SCOPE_BEAT}
 
 
 def _mark_after_insert(node_dicts, nodes, order, idx, new_node) -> List[str]:

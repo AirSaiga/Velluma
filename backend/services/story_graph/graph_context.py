@@ -127,11 +127,20 @@ async def build_scene_task(
     instruction: str = "",
     style_snapshot: Optional[Dict[str, Any]] = None,
     current_text_override: Optional[str] = None,
+    writing_scope: str = "scene",
+    completed_beat_titles: Optional[List[str]] = None,
+    upcoming_beat_titles: Optional[List[str]] = None,
+    step_number: Optional[int] = None,
+    step_total: Optional[int] = None,
+    target_chars: Optional[int] = None,
 ) -> SceneTask:
-    """装配当前场任务（write/tighten/expand/rewrite 共用；AI 所见预览同源）。
+    """装配当前场任务（整场 / 当前步 / 剩余步骤共用；AI 所见预览同源）。
 
     current_text_override：修订对象是待处理候选（含作者手编）时，当前文字取
     候选而不是 Chapter（节点在正文里可能还没有场景块）。
+
+    writing_scope=beat/remaining：beats 只放本次要写的步骤（完整细节）；已完成 /
+    后续步骤只给标题边界（§8.1）；本场已写正文单独作为「不要重复」的输入。
     """
     from . import prompts as P
 
@@ -203,8 +212,16 @@ async def build_scene_task(
         system_prompt += text
 
     pc = path_context(nodes, edges, chapters, node)
-    tail = chapter_tail_plain(chapter.content_text, node=None if revise_target else (node if mode != "write" else None))
+    scoped = writing_scope in ("beat", "remaining")
+    # 单步 / 剩余修订同时需要两种文字，不能用一个 current_text 互相覆盖：
+    # Chapter 里已写前缀负责承接，pending 候选才是本次修订对象。尤其第二场位于
+    # 已写后场之前时，整章末尾会含未来正文，scoped 任务必须按当前场切块取前文。
+    tail = chapter_tail_plain(
+        chapter.content_text,
+        node=(node if (scoped or (mode != "write" and not revise_target)) else None),
+    )
     current_plain, ownership = scene_text_plain(chapter.content_text, str(node["id"]))
+    current_scene_plain = current_plain or ""
     if revise_target:
         current_plain, ownership = current_text_override, "candidate"
     task_system, user_prompt = P.build_scene_task_prompt(
@@ -213,17 +230,28 @@ async def build_scene_task(
         node=node, beats=beats, prev_scenes=pc["prev_scenes"], prev_chapters=pc["prev_chapters"],
         future_titles=pc["future_titles"], tail_plain=tail,
         current_text_plain=current_plain or "", instruction=instruction,
+        writing_scope=writing_scope,
+        current_scene_plain=current_scene_plain if scoped else "",
+        completed_beat_titles=completed_beat_titles,
+        upcoming_beat_titles=upcoming_beat_titles,
+        step_number=step_number, step_total=step_total,
+        target_chars=target_chars,
     )
+    snap = S.scene_snapshot(node, beats)
+    snap["writing_scope"] = writing_scope if writing_scope in ("scene", "beat", "remaining") else "scene"
     return SceneTask(
         system_prompt=system_prompt, user_prompt=user_prompt, task_system=task_system,
         blocks=[(k, t) for k, t in blocks],
-        structure_snapshot=S.scene_snapshot(node, beats),
+        structure_snapshot=snap,
         style_snapshot=snapshot, bundle=ctx.bundle, tail_plain=tail,
         inputs={
             "prev_scene_ids": [x["id"] for x in pc["prev_scenes"]],
             "future_titles": pc["future_titles"],
             "beat_ids": [b.get("id") for b in beats],
             "ownership": ownership,
+            "writing_scope": writing_scope,
+            "target_beat_ids": [str(b.get("id")) for b in beats if b.get("id")],
+            "current_scene_chars": len((current_plain or "").strip()) if scoped else 0,
             "proposed_nodes_excluded": sorted(
                 n["id"] for n in nodes if n.get("direction_state") != S.DIRECTION_APPROVED
             ),

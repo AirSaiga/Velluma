@@ -47,6 +47,7 @@ from backend.services.workflows.short_story.state import content_hash, scene_tex
 from backend.services.workflows.sentence_integrity import scan_sentence_defects
 
 from . import graph_service as G
+from . import progression as PG
 from . import prompts as P
 from . import scene_blocks as SB
 from . import structure as S
@@ -54,7 +55,8 @@ from .graph_context import build_scene_task, chapter_tail_plain, scene_text_plai
 
 logger = logging.getLogger("backend.services.story_graph")
 
-MODES = ("write", "tighten", "expand", "rewrite")
+MODES = ("write", "write_step", "write_remaining", "tighten", "expand", "rewrite")
+SCOPED_WRITE_MODES = ("write_step", "write_remaining")
 STATUS_GENERATING = "generating"
 STATUS_PENDING = "pending"
 STATUS_FAILED = "failed"
@@ -63,7 +65,10 @@ STATUS_CANCELLED = "cancelled"
 STATUS_APPLIED = "applied"
 STATUS_DISCARDED = "discarded"
 ACTIVE_STATUSES = (STATUS_GENERATING, STATUS_PENDING)
-MODE_LABELS = {"write": "写这一场", "tighten": "收紧", "expand": "放慢", "rewrite": "重写"}
+MODE_LABELS = {
+    "write": "写这一场", "write_step": "写这一步", "write_remaining": "写完剩余步骤",
+    "tighten": "收紧", "expand": "放慢", "rewrite": "重写",
+}
 
 # 字数闸门（与 adaptive 字数硬闸门同口径：超 1.6 倍压缩重试、1.5 倍句界截断上限）
 COMPRESS_RATIO = 1.6
@@ -217,33 +222,87 @@ async def _approved_beats(db, node: StoryNode) -> List[StoryNode]:
     return sorted(live, key=lambda r: (int(r.position or 0), str(r.created_at), str(r.id)))
 
 
+def _beat_field_values(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """步骤内容字段的清洗口径（_upsert_beats 与 accepted 前缀锁定共用）。"""
+    return {
+        "beat_kind": S.clean_beat_kind(raw.get("beat_kind") or raw.get("kind")),
+        "title": S.clean_text(raw.get("title"), 300),
+        "summary": S.clean_text(raw.get("summary"), 2000),
+        "change": S.clean_text(raw.get("change"), 2000) or None,
+        "participants": S.clean_participants(raw.get("participants")),
+        "preserve": S.clean_str_list(raw.get("preserve")),
+        "visual": S.clean_visual(raw.get("visual")),
+    }
+
+
+def _apply_beat_field_values(row: StoryNode, values: Dict[str, Any]) -> None:
+    row.beat_kind = values["beat_kind"]
+    row.title = values["title"] or "步骤"
+    row.summary = values["summary"]
+    row.change = values["change"]
+    row.participants = values["participants"]
+    row.preserve = values["preserve"]
+    row.visual = values["visual"]
+
+
+def _accepted_beat_unchanged(row: StoryNode, raw: Dict[str, Any]) -> bool:
+    values = _beat_field_values(raw)
+    for key, value in values.items():
+        if key == "title":
+            value = value or "步骤"
+        if not G._same_value(getattr(row, key, None), value):
+            return False
+    return True
+
+
 async def _upsert_beats(db, graph: StoryGraph, node: StoryNode, beats: List[Dict[str, Any]]) -> List[StoryNode]:
     """作者确认的内部展开落为 approved 内部节点：带 id 的更新、不带的新建、
-    未出现的既有活跃内部节点置 discarded（作者明确删掉的步骤不保留）。"""
-    existing = {str(r.id): r for r in await G._children(db, node.id)}
-    out: List[StoryNode] = []
-    seen: set = set()
-    for i, raw in enumerate(beats):
+    未出现的既有活跃内部节点置 discarded（作者明确删掉的步骤不保留）。
+
+    已完成前缀保护（设计 §3.3 / §9.4）：accepted 步骤必须原样保留在序列最前，
+    不能被普通编辑、删除或 AI 重新拆分覆盖；服务端拒绝改它们的任何内容字段。
+    """
+    existing_rows = await G._children(db, node.id)
+    existing = {str(r.id): r for r in existing_rows}
+    live = [r for r in existing_rows if r.direction_state in (S.DIRECTION_APPROVED, S.DIRECTION_PROPOSED)]
+    accepted = sorted(
+        [r for r in live if r.direction_state == S.DIRECTION_APPROVED and r.content_state == S.CONTENT_ACCEPTED],
+        key=lambda r: (int(r.position or 0), str(r.created_at), str(r.id)),
+    )
+    accepted_ids = {str(r.id) for r in accepted}
+    raws: List[Tuple[Dict[str, Any], Optional[StoryNode]]] = []
+    for raw in beats:
         if not isinstance(raw, dict):
             raise G.GraphError("beats 每一项必须是对象", 422)
         bid = str(raw.get("id") or "")
         row = existing.get(bid) if bid else None
         if bid and row is None:
             raise G.GraphError(f"内部节点 {bid} 不属于这一场", 404)
+        raws.append((raw, row))
+    for raw, row in raws:
+        if row is None or str(row.id) not in accepted_ids:
+            continue
+        if not _accepted_beat_unchanged(row, raw):
+            raise G.GraphError(
+                "这一步已经写入进度，不能再改：可以修改后续步骤，或在正文里直接修改",
+                409, code="accepted_beat_locked",
+            )
+    # 已确认前缀原样保留在最前（即使本次重拆没有带回它们）；其余按作者给的顺序
+    payload = [(raw, row) for raw, row in raws if row is None or str(row.id) not in accepted_ids]
+    out: List[StoryNode] = []
+    for i, row in enumerate(accepted):
+        row.position = i
+        out.append(row)
+    for j, (raw, row) in enumerate(payload, start=len(accepted)):
         if row is None:
             row = StoryNode(book_id=graph.book_id, graph_id=graph.id, chapter_id=node.chapter_id, parent_id=node.id,
                             kind=S.KIND_BEAT, content_state=S.CONTENT_EMPTY, revision=1,
                             origin=S.ORIGIN_AI if raw.get("origin") == S.ORIGIN_AI else S.ORIGIN_AUTHOR)
             db.add(row)
-        row.beat_kind = S.clean_beat_kind(raw.get("beat_kind") or raw.get("kind"))
-        row.title = S.clean_text(raw.get("title"), 300) or f"步骤 {i + 1}"
-        row.summary = S.clean_text(raw.get("summary"), 2000)
-        row.change = S.clean_text(raw.get("change"), 2000) or None
-        row.participants = S.clean_participants(raw.get("participants"))
-        row.preserve = S.clean_str_list(raw.get("preserve"))
-        row.visual = S.clean_visual(raw.get("visual"))
+        _apply_beat_field_values(row, _beat_field_values(raw))
+        row.title = row.title or f"步骤 {j + 1}"
         row.direction_state = S.DIRECTION_APPROVED
-        row.position = i
+        row.position = j
         row.revision = int(row.revision or 1) + 1
         out.append(row)
     await db.flush()
@@ -263,7 +322,7 @@ async def create_candidate(
     beats: Optional[List[Dict[str, Any]]] = None, target_chars: Optional[int] = None,
 ) -> Dict[str, Any]:
     if mode not in MODES:
-        raise G.GraphError("mode 只能是 write / tighten / expand / rewrite", 422)
+        raise G.GraphError("mode 只能是 write / write_step / write_remaining / tighten / expand / rewrite", 422)
     if not (request_id or "").strip():
         raise G.GraphError("request_id 必填（幂等键：双击与网络重试不重复烧模型）", 422)
     instruction = (instruction or "").strip()[:INSTRUCTION_MAX]
@@ -276,55 +335,196 @@ async def create_candidate(
         node = await _load_scene(db, graph, node_id)
         chapter = await _chapter_of(db, graph, node)
         path = await _path_state(db, graph, node, chapter)
-        apply_mode = "replace"
+        scope = PG.SCOPE_SCENE
+        apply_mode = PG.APPLY_REPLACE
+        revision_kind: Optional[str] = None
         current_plain = ""
         style_reuse: Optional[Dict[str, Any]] = None
-        pending: Optional[StoryTextCandidate] = None
+        target_rows: List[StoryNode] = []
+        scene_plain, ownership = scene_text_plain(chapter.content_text or "", str(node.id))
+        has_scene_text = ownership == "ok" and bool((scene_plain or "").strip())
+        scene_chars = 0
+        if ownership == "ok":
+            block, _st = SB.unique_block(chapter.content_text or "", str(node.id))
+            scene_chars = SB.visible_chars(SB.scene_inner(chapter.content_text or "", block)) if block else 0
+        active = await _latest_candidate(db, node, ACTIVE_STATUSES)
+        pending = active if (active is not None and active.status == STATUS_PENDING) else None
+        beat_rows = await _approved_beats(db, node)
+        beat_dicts = [S.node_dict(b) for b in beat_rows]
+        accepted_count = len(PG.accepted_prefix(beat_dicts))
+
+        # ---- 范围前置校验（旧 write/tighten/expand/rewrite 行为不变）----
         if mode == "write":
             if node.content_state in S.WRITTEN_STATES:
                 raise G.GraphError("这一场已经有正文了：要改它请用「重写」「收紧」或「放慢」", 409, code="has_text")
             _require_frontier(node, path["order"], path["node_map"])
-            apply_mode = "write"
+            if active is not None and PG.scope_of_snapshot(active.structure_snapshot, active.mode)["scope"] != PG.SCOPE_SCENE:
+                raise G.GraphError(
+                    "这一场有一份没处理的单步草稿：先取消、放弃或把它收进正文，再写完整场",
+                    409, code="active_candidate",
+                )
+            apply_mode = PG.APPLY_WRITE
+        elif mode == "write_step":
+            if node.content_state == S.CONTENT_ACCEPTED:
+                raise G.GraphError("这一场已经认可了：要改它请在正文里直接修改，或明确重写", 409, code="scene_accepted")
+            if active is not None:
+                raise G.GraphError(
+                    "这一场有一份还没处理的候选：先取消、放弃或把它收进正文，再写当前步",
+                    409, code="active_candidate",
+                )
+            if PG.progress_untrusted(has_scene_text=has_scene_text, accepted_count=accepted_count):
+                raise G.GraphError(PG.PROGRESS_UNTRUSTED_MESSAGE, 409, code="progress_untrusted")
+            if not has_scene_text:
+                _require_frontier(node, path["order"], path["node_map"])
+            scope, apply_mode = PG.SCOPE_BEAT, PG.APPLY_APPEND_STEP
+        elif mode == "write_remaining":
+            if node.content_state == S.CONTENT_ACCEPTED:
+                raise G.GraphError("这一场已经认可了：要改它请在正文里直接修改，或明确重写", 409, code="scene_accepted")
+            if active is not None:
+                raise G.GraphError(
+                    "这一场有一份还没处理的候选：先取消、放弃或把它收进正文，再写剩余步骤",
+                    409, code="active_candidate",
+                )
+            if not PG.accepted_prefix(beat_dicts):
+                res = PG.resolve_write_remaining(beat_dicts)
+                raise G.GraphError(res["message"], 409, code=res["code"])
+            if node.content_state != S.CONTENT_DRAFT:
+                raise G.GraphError("只有「已写了部分步骤、这一场仍是草稿」时才能写完剩余步骤", 409, code="not_partial")
+            if PG.progress_untrusted(has_scene_text=has_scene_text, accepted_count=accepted_count):
+                raise G.GraphError(PG.PROGRESS_UNTRUSTED_MESSAGE, 409, code="progress_untrusted")
+            if not has_scene_text:
+                raise G.GraphError(PG.PROGRESS_UNTRUSTED_MESSAGE, 409, code="progress_untrusted")
+            scope, apply_mode = PG.SCOPE_REMAINING, PG.APPLY_APPEND_REMAINING
         else:
-            pending = await _latest_candidate(db, node, (STATUS_PENDING,))
-            _txt, ownership = scene_text_plain(chapter.content_text or "", str(node.id))
             if pending is not None:
-                # 在待处理候选上再修订：当前文字 = 候选（含作者手编）；采纳仍按初次写落点
+                # 在待处理候选上再修订：当前文字 = 候选（含作者手编）；整场候选沿用初次写落点
                 current_plain = _plain(effective_html(pending))
-                apply_mode = "write" if ownership != "ok" else "replace"
+                pscope = PG.scope_of_snapshot(pending.structure_snapshot, pending.mode)
+                if pscope["scope"] in (PG.SCOPE_BEAT, PG.SCOPE_REMAINING):
+                    # §7.3 修订继承原候选的写作范围：只追加一次，不替换本场已写前缀
+                    scope = pscope["scope"]
+                    apply_mode = pscope["apply_mode"]
+                    revision_kind = mode
+                    wanted = set(pscope["target_beat_ids"])
+                    target_rows = [b for b in beat_rows if str(b.id) in wanted]
+                    if len(target_rows) != len(wanted):
+                        raise G.GraphError("这份单步草稿的目标步骤已被删除或改动：请放弃它后重新写当前步",
+                                           409, code="beat_changed")
+                else:
+                    apply_mode = "write" if ownership != "ok" else "replace"
                 style_reuse = pending.style_snapshot if isinstance(pending.style_snapshot, dict) else None
             elif ownership == "ok":
-                current_plain = _txt or ""
+                current_plain = scene_plain or ""
+                apply_mode = "replace"
             else:
                 raise G.GraphError("这一场还没有正文（或正文归属失效），不能做局部修订", 409, code="no_text")
+            if pending is None and accepted_count:
+                # 已采纳步骤没有稳定的正文范围（本期不做按 beat 重写）；不许用整场替换覆盖前缀
+                raise G.GraphError(
+                    "这一场已有按步骤写入的正文：本期不按步骤重写已采纳步骤。"
+                    "可以直接在右侧正文里修改，或放弃单步草稿后重新生成；不会用整场重写覆盖已写前缀",
+                    409, code="beat_rewrite_unsupported",
+                )
+
         # 作者确认的内部展开：upsert 为 approved 内部节点（图结构变化 → 递增 revision）
         if beats is not None:
             if not isinstance(beats, list):
                 raise G.GraphError("beats 必须是数组", 422)
+            if pending is not None and PG.scope_of_snapshot(pending.structure_snapshot, pending.mode)["scope"] in (
+                    PG.SCOPE_BEAT, PG.SCOPE_REMAINING):
+                raise G.GraphError(
+                    "这一场有一份单步草稿还没处理：先把它收进正文或放弃，再改步骤",
+                    409, code="active_candidate",
+                )
             beat_rows = await _upsert_beats(db, graph, node, beats)
             graph.revision = int(graph.revision or 1) + 1
             await db.flush()
             path = await _path_state(db, graph, node, chapter)
-        else:
-            beat_rows = await _approved_beats(db, node)
+            beat_dicts = [S.node_dict(b) for b in beat_rows]
         if mode == "write":
             _require_frontier(node, path["order"], path["node_map"])
-        if style_reuse is None and mode != "write":
+        # ---- 服务端推导当前目标步骤（不信任前端任意传入的 beat id）----
+        if mode == "write_step":
+            res = PG.resolve_write_step(beat_dicts)
+            if not res["ok"]:
+                raise G.GraphError(res["message"], 409, code=res["code"])
+            target_rows = [b for b in beat_rows if str(b.id) == str(res["target"]["id"])]
+            if not target_rows:
+                raise G.GraphError("当前步骤已变化：请刷新后再写这一步", 409, code="beat_changed")
+        elif mode == "write_remaining":
+            res = PG.resolve_write_remaining(beat_dicts)
+            if not res["ok"]:
+                raise G.GraphError(res["message"], 409, code=res["code"])
+            wanted = [str(x["id"]) for x in res["targets"]]
+            target_rows = [b for b in beat_rows if str(b.id) in set(wanted)]
+            target_rows.sort(key=lambda b: wanted.index(str(b.id)))
+        elif scope in (PG.SCOPE_BEAT, PG.SCOPE_REMAINING):
+            # 修订继承旧候选的步骤范围：按快照顺序取当前行（apply 时再逐项重验 revision）
+            wanted = [str(x) for x in PG.scope_of_snapshot(pending.structure_snapshot if pending else None)["target_beat_ids"]]
+            if not wanted:
+                raise G.GraphError("这份单步草稿没有记录目标步骤：请放弃它后重新写当前步", 409, code="beat_changed")
+            by_id = {str(b.id): b for b in beat_rows}
+            target_rows = [by_id[x] for x in wanted if x in by_id]
+            if len(target_rows) != len(wanted):
+                raise G.GraphError("这份单步草稿的目标步骤已被删除：请放弃它后重新写当前步", 409, code="beat_changed")
+
+        # ---- 篇幅：显式 target_chars 优先；否则按整场预算与剩余步骤分配（§8.2）----
+        rem_count = 1
+        if scope == PG.SCOPE_BEAT:
+            rem_count = max(1, len(PG.remaining_beats(beat_dicts)))
+        elif scope == PG.SCOPE_REMAINING:
+            rem_count = max(1, len(target_rows))
+        resolved_budget = PG.resolve_scope_budget(
+            scope, scene_target=node.target_chars, current_scene_chars=scene_chars,
+            remaining_count=rem_count, explicit_target_chars=target_chars,
+        )
+
+        if style_reuse is None and mode not in ("write", "write_step", "write_remaining"):
             prev = await _latest_candidate(db, node, (STATUS_APPLIED, STATUS_DISCARDED, STATUS_FAILED, STATUS_CANCELLED))
             style_reuse = prev.style_snapshot if prev is not None and isinstance(prev.style_snapshot, dict) else None
         chapters = await G.load_chapters(db, str(graph.book_id))
+        completed_rows = []
+        upcoming_rows = []
+        target_ids = {str(b.id) for b in target_rows}
+        if scope in (PG.SCOPE_BEAT, PG.SCOPE_REMAINING):
+            ordered = PG.approved_beats(beat_dicts)
+            first_target = next((i for i, b in enumerate(ordered) if str(b.get("id")) in target_ids), 0)
+            completed_rows = ordered[:first_target]
+            upcoming_rows = [b for b in ordered[first_target:] if str(b.get("id")) not in target_ids]
+        step_number, step_total = PG.next_step_hint(beat_dicts)
+        if scope == PG.SCOPE_BEAT and target_rows:
+            # 修订单步草稿时标题也要带真实步号（模型据此知道只写哪一步，不靠猜）
+            ordered_ids = [str(b.get("id")) for b in PG.approved_beats(beat_dicts)]
+            target_beat_id = str(target_rows[0].id)
+            if target_beat_id in ordered_ids:
+                step_number = ordered_ids.index(target_beat_id) + 1
         try:
             task = await build_scene_task(
                 db, mode=mode, premise=graph.premise or "", chapter=chapter, node=S.node_dict(node),
-                nodes=path["nodes"], edges=path["edges"], beats=[S.node_dict(b) for b in beat_rows], chapters=chapters,
-                instruction=instruction, style_snapshot=style_reuse, current_text_override=current_plain or None,
+                nodes=path["nodes"], edges=path["edges"], beats=[S.node_dict(b) for b in target_rows],
+                chapters=chapters, instruction=instruction, style_snapshot=style_reuse,
+                current_text_override=current_plain or None,
+                writing_scope=scope,
+                completed_beat_titles=[str(b.get("title") or "") for b in completed_rows],
+                upcoming_beat_titles=[str(b.get("title") or "") for b in upcoming_rows],
+                step_number=step_number if scope == PG.SCOPE_BEAT else None,
+                step_total=step_total if scope == PG.SCOPE_BEAT else None,
+                target_chars=resolved_budget if scope in (PG.SCOPE_BEAT, PG.SCOPE_REMAINING) else None,
             )
         except G.GraphError:
             raise
         except Exception as e:
             raise G.GraphError(f"上下文装配失败：{type(e).__name__}: {e}", 502) from e
-        task.structure_snapshot["apply_mode"] = apply_mode
+        task.structure_snapshot.update(PG.scope_snapshot(
+            scope=scope, targets=[S.node_dict(b) for b in target_rows], apply_mode=apply_mode,
+            revision_kind=revision_kind,
+        ))
         task.structure_snapshot["revises_candidate_id"] = str(pending.id) if pending is not None else None
+        task.structure_snapshot["target_chars"] = resolved_budget if scope in (PG.SCOPE_BEAT, PG.SCOPE_REMAINING) else (
+            int(target_chars) if target_chars else None
+        )
+        task.structure_snapshot["completed_beat_titles"] = [str(b.get("title") or "") for b in completed_rows]
+        task.structure_snapshot["upcoming_beat_titles"] = [str(b.get("title") or "") for b in upcoming_rows]
         cand = StoryTextCandidate(
             request_id=request_id, book_id=graph.book_id, graph_id=graph.id, node_id=node.id, chapter_id=chapter.id,
             mode=mode, instruction=instruction, base_node_revision=int(node.revision or 1),
@@ -349,7 +549,7 @@ async def create_candidate(
             fresh = await db.get(StoryTextCandidate, cand.id)
             return G.candidate_dict(fresh if fresh is not None else cand)
     # ---- 模型调用在图锁外进行（作者可同时查看/编辑其他节点）----
-    t = asyncio.ensure_future(_generate(db, graph, cand, task, node, chapter, target_chars))
+    t = asyncio.ensure_future(_generate(db, graph, cand, task, node, chapter, resolved_budget))
     _TASKS[candidate_id] = t
     cancelled = False
     try:
@@ -379,7 +579,7 @@ async def _generate(db, graph: StoryGraph, cand: StoryTextCandidate, task, node:
                 graph_revision=cand.base_graph_revision, node_revision=cand.base_node_revision,
                 base_content_hash=cand.base_content_hash, inputs=task.inputs)
     recorder = RunRecorder(chapter_id=str(chapter.id), run_id=trace_run_id(graph))
-    stage = "story_graph.write" if cand.mode == "write" else "story_graph.revise"
+    stage = "story_graph.write" if cand.mode in ("write", "write_step", "write_remaining") else "story_graph.revise"
     request_id = str(cand.request_id or "")
     try:
         budget = int(target_chars or node.target_chars or S.DEFAULT_TARGET_CHARS)
@@ -398,11 +598,16 @@ async def _generate(db, graph: StoryGraph, cand: StoryTextCandidate, task, node:
         if action == "compress":
             trace_event("candidate_compress_retry", candidate_id=candidate_id, chars=len(text))
             _progress_set(request_id, "compress", 1)
+            scope_name = {"beat": "当前这一步", "remaining": "本次剩余步骤"}.get(task.inputs.get("writing_scope"))
+            scope_rule = (
+                f"保留{scope_name}的全部事实、关键反应与结果，删去重复与解释，不新增内容，不改写已写前缀。只输出压缩后的{scope_name}正文。"
+                if scope_name else
+                "保留全部事实、关键反应与场景结果，删去重复与解释，不新增内容。只输出压缩后的本场正文。"
+            )
             async with recorder.record_call(stage="story_graph.compress", model_slot="creative") as ctx:
                 retry = await call_llm_with_usage(
                     system_prompt,
-                    user_prompt + f"\n\n# 压缩要求\n上一版超出预算（约 {len(gated)} 字）。请压缩到约 {budget} 字以内："
-                    "保留全部事实、关键反应与场景结果，删去重复与解释，不新增内容。只输出压缩后的本场正文。",
+                    user_prompt + f"\n\n# 压缩要求\n上一版超出预算（约 {len(gated)} 字）。请压缩到约 {budget} 字以内：" + scope_rule,
                     model_type="creative", temperature=0.6, max_tokens=_max_tokens(budget),
                 )
                 ctx.set_result(retry)
@@ -441,8 +646,13 @@ async def _generate(db, graph: StoryGraph, cand: StoryTextCandidate, task, node:
             return
         # ---- 写后对账（独立 reasoning 任务；失败明确降级为「未检查」）----
         try:
+            snap = cand.structure_snapshot if isinstance(cand.structure_snapshot, dict) else {}
+            scope_info = PG.scope_of_snapshot(snap, cand.mode)
             system_r, user_r = P.build_reconcile_prompt(
                 node=task.structure_snapshot["node"], beats=task.structure_snapshot.get("beats") or [], text_plain=text,
+                scope=scope_info["scope"],
+                completed_titles=snap.get("completed_beat_titles") or [],
+                step_label=PG.scope_label(scope_info["scope"]),
             )
             rec2 = RunRecorder(chapter_id=str(chapter.id), run_id=trace_run_id(graph))
             async with rec2.record_call(stage="story_graph.reconcile", model_slot="reasoning") as ctx:
@@ -450,7 +660,7 @@ async def _generate(db, graph: StoryGraph, cand: StoryTextCandidate, task, node:
                 ctx.set_result(r)
             await flush_recorder(rec2, db=db)
             data = parse_json_safe(r.content or "") if result_ok(r) else None
-            reconcile = P.normalize_reconcile(data, text)
+            reconcile = P.normalize_reconcile(data, text, scope=scope_info["scope"])
             reconcile.update({"quality": quality, "hints": hints, "degraded": degraded})
             if not isinstance(data, dict):
                 reconcile["status"] = "degraded"
@@ -675,9 +885,57 @@ async def apply_candidate(db, graph: StoryGraph, candidate_id: str, body: Option
         if not SB.visible_chars(final_inner):
             raise G.GraphError("候选正文是空的，不能采纳", 422)
         snapshot = cand.structure_snapshot if isinstance(cand.structure_snapshot, dict) else {}
-        apply_mode = snapshot.get("apply_mode") or ("write" if cand.mode == "write" else "replace")
+        scope_info = PG.scope_of_snapshot(snapshot, cand.mode)
+        apply_mode = scope_info["apply_mode"]
         ownership = SB.ownership_status(SB.parse_scene_blocks(current_html), str(node.id))["status"]
-        if apply_mode == "write":
+        target_rows: List[StoryNode] = []
+        if PG.is_scoped_append(apply_mode):
+            # ---- 单步 / 剩余：只有追加，绝不替换已写前缀（§9.3）----
+            if node.content_state == S.CONTENT_ACCEPTED:
+                raise G.GraphError("这一场已经认可了：这份候选不能再收进正文", 409, code="scene_accepted")
+            beat_rows = await _approved_beats(db, node)
+            beat_dicts = [S.node_dict(b) for b in beat_rows]
+            check = PG.targets_still_current(beat_dicts, scope_info["target_beat_ids"], scope_info["base_beat_revisions"])
+            if not check["ok"]:
+                raise G.GraphError(check["message"], 409, code=check.get("code") or "beat_changed")
+            wanted = scope_info["target_beat_ids"]
+            by_id = {str(b.id): b for b in beat_rows}
+            target_rows = [by_id[bid] for bid in wanted]
+            if apply_mode == PG.APPLY_APPEND_REMAINING:
+                if ownership != "ok":
+                    raise G.GraphError("这一场在正文里的场景归属不是唯一的，无法追加剩余步骤；请先整理正文",
+                                       409, code="ownership_invalid")
+                block, _st = SB.unique_block(current_html, str(node.id))
+                if block is None or SB.visible_chars(SB.scene_inner(current_html, block)) <= 0:
+                    raise G.GraphError(PG.PROGRESS_UNTRUSTED_MESSAGE, 409, code="progress_untrusted")
+                if not PG.accepted_prefix(beat_dicts):
+                    raise G.GraphError("这一场还没有已确认写完的步骤：先写当前步或亲笔确认第一步", 409,
+                                       code="no_accepted_step")
+            if ownership == "missing":
+                if apply_mode == PG.APPLY_APPEND_REMAINING:
+                    raise G.GraphError("正文里找不到这一场的场景块：剩余正文没有可追加的位置", 409,
+                                       code="ownership_invalid")
+                # 首次单步采纳：与整场初次写一致，按创作前沿决定场景块落点（§9.3.4）
+                path = await _path_state(db, graph, node, chapter)
+                _require_frontier(node, path["order"], path["node_map"])
+                where, anchor = _placement(current_html, str(node.id), path["order"], path["node_map"])
+                if where == "append":
+                    new_html = SB.append_scene_section(current_html, str(node.id), final_inner)
+                elif where == "after":
+                    new_html = SB.insert_scene_section_after(current_html, anchor, str(node.id), final_inner)
+                    if new_html is None:
+                        raise G.GraphError("前一场在正文里的场景块不是唯一的，无法安全插入；请先整理正文",
+                                           409, code="ownership_invalid")
+                else:
+                    new_html = SB.prepend_scene_section(current_html, str(node.id), final_inner)
+            elif ownership == "ok":
+                new_html = SB.append_scene_inner(current_html, str(node.id), final_inner)
+                if new_html is None:
+                    raise G.GraphError("正文里的场景块无法安全追加；请先整理正文", 409, code="ownership_invalid")
+            else:
+                raise G.GraphError("这一场在正文里的场景归属不是唯一的，无法安全追加；请先整理正文",
+                                   409, code="ownership_invalid")
+        elif apply_mode == PG.APPLY_WRITE:
             if ownership != "missing":
                 raise G.GraphError("这一场在正文里已经有了场景块：不能用初次采纳覆盖，请用修订", 409, code="ownership_exists")
             path = await _path_state(db, graph, node, chapter)
@@ -694,10 +952,13 @@ async def apply_candidate(db, graph: StoryGraph, candidate_id: str, body: Option
         else:
             if ownership != "ok":
                 raise G.GraphError("这一场在正文里的场景归属不是唯一的，无法安全替换；请先整理正文", 409, code="ownership_invalid")
+            if PG.has_step_progress([S.node_dict(b) for b in await _approved_beats(db, node)]):
+                raise G.GraphError("这一场已有按步骤写入的正文：整场替换会覆盖已写前缀，本期不做", 409,
+                                   code="beat_rewrite_unsupported")
             new_html = SB.replace_scene_inner(current_html, str(node.id), final_inner)
             if new_html is None:
                 raise G.GraphError("这一场在正文里的场景归属不是唯一的，无法安全替换", 409, code="ownership_invalid")
-        # ---- 同一事务：Chapter CAS + 候选 applied + 节点 accepted + 其余同场 pending 作废 ----
+        # ---- 同一事务：Chapter CAS + 候选 applied + 节点/步骤进度 + 其余同场 pending 作废 ----
         new_draft = new_html if chapter.draft_text is not None else None
         cas = await db.execute(
             _sa_update(Chapter)
@@ -719,11 +980,24 @@ async def apply_candidate(db, graph: StoryGraph, candidate_id: str, body: Option
                    StoryTextCandidate.id != cand.id)
             .values(status=STATUS_DISCARDED)
         )
-        node.content_state = S.CONTENT_ACCEPTED
-        node.needs_review_reason = None
-        node.revision = int(node.revision or 1) + 1
-        graph.revision = int(graph.revision or 1) + 1
-        G.flag_recheck(graph, str(chapter.id), f"采纳了当前场正文（{MODE_LABELS.get(cand.mode, '修订')}）")
+        if PG.is_scoped_append(apply_mode):
+            # 步骤进度：本批目标置 accepted；scene 仍是 draft（不自动认可整场）
+            for row in target_rows:
+                row.content_state = S.CONTENT_ACCEPTED
+                row.revision = int(row.revision or 1) + 1
+            node.content_state = S.CONTENT_DRAFT
+            node.revision = int(node.revision or 1) + 1
+            graph.revision = int(graph.revision or 1) + 1
+            G.flag_recheck(
+                graph, str(chapter.id),
+                f"采纳了{PG.scope_label(scope_info['scope'])}正文（{MODE_LABELS.get(cand.mode, '修订')}）",
+            )
+        else:
+            node.content_state = S.CONTENT_ACCEPTED
+            node.needs_review_reason = None
+            node.revision = int(node.revision or 1) + 1
+            graph.revision = int(graph.revision or 1) + 1
+            G.flag_recheck(graph, str(chapter.id), f"采纳了当前场正文（{MODE_LABELS.get(cand.mode, '修订')}）")
         await db.commit()
         await db.refresh(graph)
         await db.refresh(cand)

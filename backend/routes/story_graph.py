@@ -12,8 +12,10 @@
 - GET  /story-nodes/{node_id}/text                  → Chapter 里该场当前文字 / 归属状态
 - GET  /story-nodes/{node_id}/context-preview       → 与真实调用同源的「AI 所见」
 - POST /story-nodes/{node_id}/text-candidates       {mode, instruction?, request_id, beats?, target_chars?}
+  mode = write（整场）| write_step（当前步）| write_remaining（剩余步骤）| tighten | expand | rewrite；
+  当前步 / 剩余步骤的目标由服务端从 approved 步骤推导，不信任前端传入的 beat id。
 - PATCH /story-text-candidates/{id}                 {author_edited_html, revision}
-- POST /story-text-candidates/{id}/apply            → 载荷 + candidate
+- POST /story-text-candidates/{id}/apply            → 载荷 + candidate（单步 / 剩余只追加不替换）
 - POST /story-text-candidates/{id}/cancel
 - DELETE /story-text-candidates/{id}
 - GET  /story-graphs/{graph_id}/export?kind=manuscript|storyboard → Markdown 文本
@@ -183,7 +185,7 @@ async def save_view(graph_id: str, body: ViewRequest, db: AsyncSession = Depends
 
 @router.post("/story-graphs/{graph_id}/proposals")
 async def propose(graph_id: str, body: ProposalRequest, db: AsyncSession = Depends(get_db)):
-    """scope=next_scenes（想下一步）| scene_expansion（展开这一场）。不写 Chapter、不自动批准。"""
+    """scope=next_scenes（无已写场景时想开篇，否则想下一步）| scene_expansion（展开这一场）。不写 Chapter、不自动批准。"""
     graph = await _graph_or_404(db, graph_id)
     try:
         if body.scope == "next_scenes":

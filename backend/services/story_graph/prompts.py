@@ -44,6 +44,18 @@ def _scene_lines(node: Dict[str, Any]) -> List[str]:
 # 当前场正文任务（write / tighten / expand / rewrite 共用骨架）
 # ============================================================
 
+def _beat_detail_line(index: int, b: Dict[str, Any]) -> str:
+    line = f"{index}. [{_label(b.get('beat_kind'))}] {b.get('title') or ''}"
+    if b.get("summary") and b.get("summary") != b.get("title"):
+        line += f"：{b['summary']}"
+    v = b.get("visual") or {}
+    if v.get("visible_action"):
+        line += f"（可见：{v['visible_action']}）"
+    if v.get("focus"):
+        line += f"（画面重点：{v['focus']}）"
+    return line
+
+
 def build_scene_task_prompt(
     *,
     mode: str,
@@ -58,27 +70,52 @@ def build_scene_task_prompt(
     current_text_plain: str = "",
     instruction: str = "",
     target_chars: Optional[int] = None,
+    writing_scope: str = "scene",
+    current_scene_plain: str = "",
+    completed_beat_titles: Optional[List[str]] = None,
+    upcoming_beat_titles: Optional[List[str]] = None,
+    step_number: Optional[int] = None,
+    step_total: Optional[int] = None,
 ) -> tuple:
-    """返回 (task_system, user_prompt)。system 的事实/秘密/文风块由调用方前置。"""
+    """返回 (task_system, user_prompt)。system 的事实/秘密/文风块由调用方前置。
+
+    writing_scope（§8.1）：
+    - scene：整场写，beats 即全场景计划（旧行为逐字节不变）；
+    - beat：只写当前步，beats = 目标步骤（完整细节）；已完成步骤只给标题边界，
+      后续步骤只给标题边界（不给不必要细节）；current_scene_plain 是本场已写正文；
+    - remaining：本次写完剩余步骤，beats = 本批全部剩余步骤（完整细节）。
+    """
     node = dict(node)
     node["summary"] = node.get("summary") or ""
-    block = ["# 当前任务：写这一场", f"章：{chapter_title}"]
+    scoped = writing_scope in ("beat", "remaining")
+    if not scoped:
+        heading = "# 当前任务：写这一场"
+    elif writing_scope == "beat":
+        idx = f"{step_number}" if step_number else ""
+        total = f"/{step_total}" if step_total else ""
+        heading = f"# 当前任务：写这一场的第 {idx}{total} 步（只写这一步，写完即停）"
+    else:
+        heading = "# 当前任务：写完这一场剩下的步骤（写完即停）"
+    block = [heading, f"章：{chapter_title}"]
     block.extend(_scene_lines(node))
     parts = [p.get("name", "") + (f"（{p['action']}）" if p.get("action") else "") for p in (node.get("participants") or [])]
     if parts:
         block.append("出场人物：" + "、".join(parts))
-    if beats:
+    if scoped:
+        completed = [str(x) for x in (completed_beat_titles or []) if str(x).strip()]
+        upcoming = [str(x) for x in (upcoming_beat_titles or []) if str(x).strip()]
+        if completed:
+            block.append("已经写过的步骤（只作已发生边界；不要重复这些内容，也不要重写）：" + "；".join(completed))
+        if beats:
+            block.append("本次要写的步骤（按顺序；反应/氛围不必强推剧情）：")
+            for i, b in enumerate(beats, 1):
+                block.append(_beat_detail_line(i, b))
+        if upcoming:
+            block.append("后面的步骤（只作不得提前写出的边界，不要展开或提前写出其中细节）：" + "、".join(upcoming))
+    elif beats:
         block.append("这一场的内部展开（按顺序；反应/氛围不必强推剧情）：")
         for i, b in enumerate(beats, 1):
-            line = f"{i}. [{_label(b.get('beat_kind'))}] {b.get('title') or ''}"
-            if b.get("summary") and b.get("summary") != b.get("title"):
-                line += f"：{b['summary']}"
-            v = b.get("visual") or {}
-            if v.get("visible_action"):
-                line += f"（可见：{v['visible_action']}）"
-            if v.get("focus"):
-                line += f"（画面重点：{v['focus']}）"
-            block.append(line)
+            block.append(_beat_detail_line(i, b))
     preserve = [str(x) for x in (node.get("preserve") or []) if str(x).strip()]
     if preserve:
         block.append("必须保留：" + "；".join(preserve))
@@ -104,12 +141,23 @@ def build_scene_task_prompt(
         context.append("# 后面已确认的场景（只作边界参考，绝不提前写出其中的事件）\n" + "、".join(future_titles[:6]) + "\n")
     if tail_plain:
         context.append("# 已写正文尾部（你的第一句要自然承接它，不重复已写动作与意象）\n" + tail_plain[-SCENE_TAIL_CHARS:] + "\n")
+    if scoped and current_scene_plain.strip():
+        context.append(
+            "# 这一场已经写下的正文（纯文本；不要重复，也不要改写，新内容要自然承接它）\n"
+            + current_scene_plain.strip() + "\n"
+        )
     if instruction.strip():
         context.append(f"# 作者的补充要求\n{instruction.strip()[:INSTRUCTION_MAX]}\n")
 
     mode_rules = {
         "write": ("你是这位作者的代笔，正在按作者确认的方向写这一场戏的正文。只写当前这一场：写完即停，"
                   "结尾停在人物正在做的事上，不总结、不抒情收束、不替作者决定后面的事。"),
+        "write_step": ("你是这位作者的代笔，正在按作者确认的步骤写这一场戏的当前一步。只写这一步："
+                       "写完即停，不提前写后面的步骤，也不重复这一场已经写下的内容；"
+                       "结尾停在人物正在做的事上，不总结、不抒情收束、不替作者决定后面的事。"),
+        "write_remaining": ("你是这位作者的代笔，正在按作者确认的步骤把这一场剩下的步骤写完。"
+                            "只写本次列出的剩余步骤：按顺序写完即停，不重复或改写这一场已经写下的正文，"
+                            "不提前写别的场次，不总结、不抒情收束、不替作者决定后面的事。"),
         "rewrite": ("你是这位作者的代笔，正在按作者当前确认的走向重新写这一场。保留人物与事实连续，只处理当前这一场，"
                     "输出一份供作者审阅的新草稿；不要解释改了什么，也不要替作者决定后面的事。"),
         "tighten": ("你是这位作者的代笔，正在加快这一场的节奏：保留事件、人物反应、关键意象与结果，"
@@ -117,17 +165,33 @@ def build_scene_task_prompt(
         "expand": ("你是这位作者的代笔，正在放慢这一场的节奏：保留已有事件顺序，把一笔带过的动作、停顿、感知和人物反应写充分；"
                    "不增加新的事件、转折、人物、背景或冲突，不提前写出别的场次；篇幅约为原文的一到两倍，不注水。"),
     }
-    task_system = mode_rules.get(mode, mode_rules["write"]) + " 严格贴合系统块中的文风画像、笔迹示范与写作规矩。"
+    if scoped and mode in ("tighten", "expand", "rewrite"):
+        # 修订单步 / 剩余候选时，对象只是本批草稿，不是整场。Chapter 里的已写前缀
+        # 已在上方单列，不能再用「本场当前正文」指代 pending 候选误导模型。
+        scope_rules = {
+            "rewrite": "你是这位作者的代笔，正在按作者当前确认的走向重新写本次列出的步骤草稿。只改写本批草稿，保留人物与事实连续，不重复或改写这一场已经写下的前缀，不提前写后续步骤或其他场。",
+            "tighten": "你是这位作者的代笔，正在加快本次步骤草稿的节奏：保留本批事件、人物反应、关键意象与结果，删减重复解释和冗余动作，不新增情节，不改写已写前缀；篇幅约为本批草稿的六到八成。",
+            "expand": "你是这位作者的代笔，正在放慢本次步骤草稿的节奏：保留本批事件顺序，补充必要的动作、感知和人物反应，不增加新的事件、转折、人物、背景或冲突，不改写已写前缀；篇幅约为本批草稿的一到两倍，不注水。",
+        }
+        task_system = scope_rules[mode] + " 严格贴合系统块中的文风画像、笔迹示范与写作规矩。"
+    else:
+        task_system = mode_rules.get(mode, mode_rules["write"]) + " 严格贴合系统块中的文风画像、笔迹示范与写作规矩。"
     if mode in ("tighten", "expand", "rewrite"):
         if current_text_plain.strip():
-            context.append(f"# 本场当前正文（纯文本，约 {len(current_text_plain)} 字）\n{current_text_plain}\n")
+            heading = "本次范围的当前草稿" if scoped else "本场当前正文"
+            context.append(f"# {heading}（纯文本，约 {len(current_text_plain)} 字）\n{current_text_plain}\n")
     user_prompt = "\n".join(context) + "\n" + "\n".join(block)
-    user_prompt += "\n\n只输出本场正文——不要标题、不要场次号、不要解释。"
+    if writing_scope == "beat":
+        user_prompt += "\n\n只输出这一步的正文——不要标题、不要场次号、不要步骤说明、不要解释。"
+    elif writing_scope == "remaining":
+        user_prompt += "\n\n只输出这些剩余步骤的连续正文——不要标题、不要场次号、不要步骤说明、不要解释。"
+    else:
+        user_prompt += "\n\n只输出本场正文——不要标题、不要场次号、不要解释。"
     return task_system, user_prompt
 
 
 # ============================================================
-# 下一步建议（reasoning JSON；只返回临时建议，不落图）
+# 开篇 / 下一步建议（reasoning JSON；只返回临时建议，不落图）
 # ============================================================
 
 def build_next_scenes_prompt(
@@ -138,11 +202,32 @@ def build_next_scenes_prompt(
     tail_plain: str,
     instruction: str,
     count: int,
+    opening: bool = False,
 ) -> tuple:
-    system_prompt = (
-        "你是这位作者的故事编辑。作者请你给出接下来可能发生的几场戏。"
-        "只输出一个 JSON 对象，不要任何解释或 markdown 包裹。"
-    )
+    if opening:
+        system_prompt = (
+            "你是这位作者的故事编辑。作者只有一个故事念头，还没有确定怎样开篇。"
+            "请把念头落地为几种彼此不同、都能独立作为故事第一场的开篇方案。"
+            "只输出一个 JSON 对象，不要任何解释或 markdown 包裹。"
+        )
+        task = f"""给出 {count} 个真正不同的开篇方向（{count} 个候选必须互不等价，不要三个同义标题）。
+每个候选都必须能独立作为故事正文的第一场，不是念头之后的另一场；这些候选是并列的可选开篇，不是先后连续的三场。
+故事尚未开场：不要把念头当成刚刚发生过的前情，不要虚构已有开场，也不要预设人物已经采取过解决冲突的行动。
+分别尝试不同的切入时刻、地点、人物视角或冲突入口；每个候选都要落到具体人物、动作和可见处境，不停留在主题阐释。
+不要为了制造冲突而快进到后续情节，不要提前解决核心矛盾；不要给「最佳」「正确」之类的结论，不要一次补出完整大纲或替作者决定结局。"""
+        summary_field = "第一场发生什么（一两句，具体人物 + 动作 + 处境）"
+        change_field = "第一场结束时，人物目标 / 关系 / 信息 / 处境出现什么变化（一句）"
+        why_field = "为什么适合作为开篇（怎样把念头落地为可见的第一场）"
+    else:
+        system_prompt = (
+            "你是这位作者的故事编辑。作者请你给出接下来可能发生的几场戏。"
+            "只输出一个 JSON 对象，不要任何解释或 markdown 包裹。"
+        )
+        task = f"""给出 {count} 个真正不同的下一步方向（{count} 个候选必须互不等价，不要三个同义标题）。
+不要给「最佳」「正确」之类的结论；不要一次补出完整大纲；不要替作者决定结局。"""
+        summary_field = "下一步发生什么（一两句）"
+        change_field = "会改变什么：人物目标 / 关系 / 信息 / 处境（一句）"
+        why_field = "为什么接得上（从前文哪个事实或情绪接过来）"
     lines = []
     for p in recent_path[-PATH_CONTEXT_SCENES:]:
         change = f" → {p.get('change')}" if p.get("change") else ""
@@ -162,17 +247,16 @@ def build_next_scenes_prompt(
 {instruction.strip()[:INSTRUCTION_MAX] or "（无）"}
 
 # 任务
-给出 {count} 个真正不同的下一步方向（{count} 个候选必须互不等价，不要三个同义标题）。
-不要给「最佳」「正确」之类的结论；不要一次补出完整大纲；不要替作者决定结局。
+{task}
 
 # 输出 JSON 结构（严格遵守）
 {{
   "candidates": [
     {{
       "title": "场景标题（≤20 字）",
-      "summary": "下一步发生什么（一两句）",
-      "change": "会改变什么：人物目标 / 关系 / 信息 / 处境（一句）",
-      "why": "为什么接得上（从前文哪个事实或情绪接过来）",
+      "summary": "{summary_field}",
+      "change": "{change_field}",
+      "why": "{why_field}",
       "difference": "与其他候选的真正差别（一句）",
       "goal": "这一场要解决什么（可空）",
       "participants": ["出场人物姓名"]
@@ -221,12 +305,36 @@ def normalize_next_scenes(raw: Any, count: int) -> List[Dict[str, Any]]:
 # 场景层临时展开（reasoning JSON；重大转折必须回作品层确认）
 # ============================================================
 
-def build_scene_expansion_prompt(*, premise: str, node: Dict[str, Any], tail_plain: str, instruction: str) -> tuple:
+def build_scene_expansion_prompt(
+    *, premise: str, node: Dict[str, Any], tail_plain: str, instruction: str,
+    remaining_only: bool = False, current_scene_plain: str = "",
+    completed_beat_titles: Optional[List[str]] = None,
+) -> tuple:
     system_prompt = (
         "你是这位作者的场景导演。作者已确认这一场戏的方向，请把它展开成少量内部步骤"
         "（推进 / 反应 / 氛围 / 过渡），供作者按需修改。只输出一个 JSON 对象。"
     )
+    if remaining_only:
+        system_prompt = (
+            "你是这位作者的场景导演。这一场已经按步骤写下了一部分，请只重新规划还没写的剩余步骤"
+            "（推进 / 反应 / 氛围 / 过渡），供作者按需修改。已完成步骤与正文不得重拆或重复。只输出一个 JSON 对象。"
+        )
     node_lines = "\n".join(_scene_lines(node))
+    progress_context = ""
+    if remaining_only:
+        completed = [str(x) for x in (completed_beat_titles or []) if str(x).strip()]
+        progress_context = (
+            "# 已完成步骤（只作已发生边界，不要重拆或重复）\n"
+            + ("；".join(completed) or "（无）") + "\n\n"
+            + "# 这一场已经写下的正文（不要重复；剩余步骤要自然承接）\n"
+            + (current_scene_plain.strip()[-3000:] or "（有步骤进度，但正文需要作者重新核对）") + "\n\n"
+        )
+    step_rule = (
+        "- 只给出尚未完成的剩余步骤，不把已完成步骤换个说法重新提出；保持 3~4 个以内，按发生顺序；\n"
+        "  kind 只能是 plot（推进）/ reaction（反应）/ atmosphere（氛围）/ transition（过渡）；\n"
+        if remaining_only else
+        "- 3~4 个关键内部步骤，按发生顺序；kind 只能是 plot（推进）/ reaction（反应）/ atmosphere（氛围）/ transition（过渡）；\n"
+    )
     user = f"""# 作品起点
 {premise[:500] or "（无）"}
 
@@ -236,12 +344,11 @@ def build_scene_expansion_prompt(*, premise: str, node: Dict[str, Any], tail_pla
 # 已写正文尾部
 {tail_plain[-600:] or "（本章还没有正文）"}
 
-# 作者的补充要求
+{progress_context}# 作者的补充要求
 {instruction.strip()[:INSTRUCTION_MAX] or "（无）"}
 
 # 规则
-- 3~4 个关键内部步骤，按发生顺序；kind 只能是 plot（推进）/ reaction（反应）/ atmosphere（氛围）/ transition（过渡）；
-  宁少勿多：作者可以继续展开或自己加一步；
+{step_rule}  宁少勿多：作者可以继续展开或自己加一步；
 - 每一步只写这一场内部的一个动作、反应或转换，一句话说清；不要把同一句话同时写成剧情、动作和画面三份；氛围不必强推剧情；
 - 只有在画面本身就是这一步的重点时才写 visual（例如一个关键动作被看见）；多数步骤的 visual 留空，不要硬造镜头；
 - 地点只在这一场有明确依据时填写；不要编造地点、景别、机位；
@@ -312,17 +419,28 @@ RECONCILE_KIND_LABELS = {
 }
 
 
-def build_reconcile_prompt(*, node: Dict[str, Any], beats: List[Dict[str, Any]], text_plain: str) -> tuple:
+def build_reconcile_prompt(
+    *, node: Dict[str, Any], beats: List[Dict[str, Any]], text_plain: str,
+    scope: str = "scene", completed_titles: Optional[List[str]] = None, step_label: str = "",
+) -> tuple:
     system_prompt = (
         "你是这位作者的场记。作者刚拿到一场戏的候选正文，请你对照作者确认过的方向做简短对账。"
         "只输出一个 JSON 对象，不要解释。你的判断只是提示，不是确定事实——每条变化都必须附上候选正文里的原文片段作证据。"
     )
     node_lines = "\n".join(_scene_lines(node))
-    beat_lines = "\n".join(f"{i}. [{_label(b.get('beat_kind'))}] {b.get('title') or ''}" for i, b in enumerate(beats, 1))
+    beat_lines = "\n".join(_beat_detail_line(i, b) for i, b in enumerate(beats, 1))
+    scope_note = ""
+    if scope in ("beat", "remaining"):
+        done = [str(x) for x in (completed_titles or []) if str(x).strip()]
+        scope_note = (
+            f"\n本次只写了{step_label or ('当前步' if scope == 'beat' else '剩余步骤')}，不是整场。"
+            + ("已经写过的步骤：" + "；".join(done) + "。" if done else "")
+            + "不要要求尚未写的后续步骤已经完成，也不要把「没有写后面的事」当成偏离。\n"
+        )
     user = f"""# 作者确认的方向
 {node_lines}
 {('内部展开：' + chr(10) + beat_lines) if beat_lines else ''}
-
+{scope_note}
 # 候选正文（纯文本）
 {text_plain[:6000]}
 
@@ -348,8 +466,30 @@ def build_reconcile_prompt(*, node: Dict[str, Any], beats: List[Dict[str, Any]],
     return system_prompt, user
 
 
-def normalize_reconcile(raw: Any, text_plain: str) -> Dict[str, Any]:
-    """对账 JSON → {status, summary, consistent[], changes[]}；证据不是正文子串的条目丢弃。"""
+# 逐步核对只报告当前范围里真实新增 / 写偏的内容。模型偶尔仍会把后续步骤
+# “尚未发生”报成变化；这类缺失型描述不是新增偏差，归一化时确定性过滤。
+_SCOPED_OMISSION_MARKERS = (
+    "未出现", "没有出现", "尚未出现", "还未出现",
+    "未发生", "没有发生", "尚未发生", "还未发生",
+    "未提及", "没有提及", "尚未提及",
+    "未写到", "没有写到", "尚未写到",
+    "未获得", "没有获得", "尚未获得",
+    "未接触", "没有接触", "尚未接触",
+    "缺少", "缺失", "遗漏",
+)
+
+
+def _is_scoped_omission(label: str) -> bool:
+    # 只看“变化是什么”的标题是否明说缺失。详情常用「方向未提及……」解释
+    # 正文真实新增的动作 / 物件，不能因详情出现缺失词就把有效提示一并过滤。
+    return any(marker in label for marker in _SCOPED_OMISSION_MARKERS)
+
+
+def normalize_reconcile(raw: Any, text_plain: str, scope: str = "scene") -> Dict[str, Any]:
+    """对账 JSON → {status, summary, consistent[], changes[]}；证据不是正文子串的条目丢弃。
+
+    scope=beat/remaining 时再过滤“后续内容还没写”的缺失型误报；整场口径不变。
+    """
     empty = {"status": "checked", "summary": "", "consistent": [], "changes": []}
     if not isinstance(raw, dict):
         return {**empty, "status": "degraded", "message": "新增变化未检查：对账结果无法解析"}
@@ -364,6 +504,8 @@ def normalize_reconcile(raw: Any, text_plain: str) -> Dict[str, Any]:
         evidence = S.clean_text(item.get("evidence"), 120)
         detail = S.clean_text(item.get("detail"), 300)
         label = S.clean_text(item.get("label"), 200)
+        if scope in ("beat", "remaining") and _is_scoped_omission(label):
+            continue  # 后续步骤尚未写不是当前范围的新增偏差
         if not evidence or len(evidence) < 6 or evidence not in text_plain:
             continue  # 没有原文证据的判断不成提示（不冒充事实）
         kind = str(item.get("kind") or "event")

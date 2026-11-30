@@ -2,8 +2,9 @@
 # Copyright (C) 2026 Velluma Contributors
 """下一步建议与场景层展开对拍（真实 SQLite，LLM 全 mock）。
 
-对拍口径（设计 04 §4.1–4.2）：建议不写正式图、不改正文；没有已写场景 409；
-出发场需复核 409；只返回约定数量；未选建议不进任何持久化；场景层默认只返回
+对拍口径（设计 04 §4.1–4.2）：建议不写正式图、不改正文；只有念头时给彼此独立的
+开篇第一场，已有正文才给下一步；没有念头且没有已写场景 409；出发场需复核 409；
+只返回约定数量；未选建议不进任何持久化；场景层默认只返回
 临时建议；重大转折标 major_turn；AI 建议失败有作者可执行的下一步（可见错误）。
 """
 import asyncio
@@ -18,7 +19,7 @@ import backend.services.story_graph.proposals as PR
 import backend.services.story_graph.prompts as P
 from backend.services.workflows.short_story.testkit import FakeResult
 
-from .test_candidates import _fake_ctx
+from .test_candidates import _fake_ctx, _seed_scene_with_beats
 from .test_graph_service import _add_scene, _changes_async, _payload, _run, _write_chapter
 from .testkit import section, seed_graph
 
@@ -105,8 +106,46 @@ class TestNormalize:
         assert [c["label"] for c in out["changes"]] == ["a", "c"] and out["changes"][1]["kind"] == "event"
         assert P.normalize_reconcile(None, text)["status"] == "degraded"
 
+    def test_scoped_reconcile_drops_future_omissions_but_keeps_real_additions(self):
+        text = "陈默删掉引战回复。有人发了现场视频的截图。陈默突然公开了版主身份。"
+        raw = {"summary": "s", "changes": [
+            {"kind": "info", "label": "正文未出现系统弹出凶手身份这一关键信息",
+             "detail": "核心信息在本步中完全没有出现，陈默尚未获得该提示。", "evidence": "陈默删掉引战回复"},
+            {"kind": "event", "label": "正文未出现外卖群里的电梯视频",
+             "detail": "该事件在本步中未发生，陈默没有接触该视频。", "evidence": "有人发了现场视频的截图"},
+            {"kind": "object", "label": "陈默保存了一张疑似现场照片的截图",
+             "detail": "方向只写整理帖子，未提及保存现场截图这一关键物件。", "evidence": "有人发了现场视频的截图"},
+        ]}
+        for scope in ("beat", "remaining"):
+            out = P.normalize_reconcile(raw, text, scope=scope)
+            # 详情里的「方向未提及」是在说明真实新增，不能误伤这条有效提示。
+            assert [c["label"] for c in out["changes"]] == ["陈默保存了一张疑似现场照片的截图"]
+        # 完整场不做这套逐步专用过滤，既有行为不变。
+        assert len(P.normalize_reconcile(raw, text, scope="scene")["changes"]) == 3
+
 
 class TestNextScenes:
+    def test_opening_and_continuation_prompts_are_distinct(self):
+        common = dict(premise="退休司机收到一张明天日期的旧车票", chapter_title="第一章", instruction="", count=3)
+        system, user = P.build_next_scenes_prompt(**common, recent_path=[], tail_plain="", opening=True)
+        assert "还没有确定怎样开篇" in system
+        assert "每个候选都必须能独立作为故事正文的第一场" in user
+        assert "不是先后连续的三场" in user
+        assert "不要虚构已有开场" in user and "不要提前解决核心矛盾" in user
+        assert "第一场发生什么" in user and "为什么适合作为开篇" in user
+        assert "下一步" not in system + user
+
+        system, user = P.build_next_scenes_prompt(
+            **common,
+            recent_path=[{"title": "雨夜回站", "summary": "司机认出旧车票", "change": "决定查清来历"}],
+            tail_plain="他把车票翻到背面。",
+            opening=False,
+        )
+        assert "接下来可能发生的几场戏" in system
+        assert "真正不同的下一步方向" in user
+        assert "他把车票翻到背面" in user and "为什么接得上" in user
+        assert "每个候选都必须能独立作为故事正文的第一场" not in user
+
     def test_requires_written_scene(self, monkeypatch):
         maker, _b, ch, gid = seed_graph()
         calls = _patch(monkeypatch, [])
@@ -128,6 +167,7 @@ class TestNextScenes:
         out = _next(maker, gid, chapter_id=ch[0])
         assert out["opening"] is True and out["anchor_node_id"] is None and len(out["candidates"]) == 3
         assert "雨夜，退休司机" in calls[0]["user"] and len(calls) == 1
+        assert "真正不同的开篇方向" in calls[0]["user"] and "下一步" not in calls[0]["user"]
 
     def test_proposes_without_persisting(self, monkeypatch):
         maker, _b, ch, gid = seed_graph()
@@ -187,6 +227,25 @@ class TestSceneExpansion:
         assert len(_run(_payload(maker, gid))["nodes"]) == 1  # 默认不写 approved 正式图
         out = _expand(maker, gid, nid)
         assert out["major_turn"]["found"] is True and "死亡" in out["major_turn"]["description"]
+
+    def test_expansion_with_progress_replans_only_remaining_steps(self, monkeypatch):
+        maker, _b, ch, gid = seed_graph()
+        calls = _patch(monkeypatch, [FakeResult(json.dumps(EXPAND, ensure_ascii=False))])
+        sid, beats = _seed_scene_with_beats(maker, ch, gid)
+        _run(_write_chapter(maker, ch[0], section(sid, "已经亲笔写完的第一步正文。")))
+        _run(_changes_async(maker, gid, [{"op": "accept_node", "node_id": beats[0]}]))
+        before = _run(_payload(maker, gid))
+        out = _expand(maker, gid, sid)
+        assert out["remaining_only"] is True and out["completed_beat_ids"] == [beats[0]]
+        user = calls[0]["user"]
+        assert "只重新规划还没写的剩余步骤" in calls[0]["system"]
+        assert "只给出尚未完成的剩余步骤" in user
+        assert "已经亲笔写完的第一步正文" in user
+        assert "已完成步骤" in user and "开场" in user
+        after = _run(_payload(maker, gid))
+        assert len(after["nodes"]) == len(before["nodes"])
+        assert after["graph"]["revision"] == before["graph"]["revision"]
+        assert _run(_chapter_html(maker, ch[0])) == section(sid, "已经亲笔写完的第一步正文。")
 
     def test_requires_approved_scene(self, monkeypatch):
         maker, _b, ch, gid = seed_graph()

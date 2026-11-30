@@ -178,3 +178,33 @@ class TestUnowned:
     def test_contains_scene_markers(self):
         assert SB.contains_scene_markers(_sec(A, "<p>x</p>"))
         assert not SB.contains_scene_markers("<p>x</p>")
+
+
+# ============================================================
+# 追加内文（单步 / 剩余步骤采纳的拼接口径）
+# ============================================================
+
+class TestAppendInner:
+    def test_append_preserves_existing_prefix_exactly_once(self):
+        html = _sec(A, "<p>第一步。</p>")
+        out = SB.append_scene_inner(html, A, "<p>第二步。</p>")
+        assert out is not None
+        block = SB.unique_block(out, A)[0]
+        assert SB.scene_inner(out, block) == "<p>第一步。</p>\n<p>第二步。</p>"
+        assert out.count("第一步。") == 1 and out.count("第二步。") == 1
+        # 其他场不受影响
+        html2 = "<p>未归属</p>" + html + _sec(B, "<p>别场</p>")
+        out2 = SB.append_scene_inner(html2, A, "<p>追加</p>")
+        assert SB.scene_ids_in_order(out2) == [A, B]
+        assert SB.scene_inner(out2, SB.unique_block(out2, B)[0]) == "<p>别场</p>"
+
+    def test_append_into_empty_scene_inner(self):
+        html = _sec(A, "")
+        out = SB.append_scene_inner(html, A, "<p>首次</p>")
+        assert out is not None and SB.scene_inner(out, SB.unique_block(out, A)[0]) == "<p>首次</p>"
+
+    def test_append_rejects_missing_duplicate_and_empty(self):
+        assert SB.append_scene_inner("<p>无场</p>", A, "<p>x</p>") is None
+        dup = _sec(A, "<p>一</p>") + _sec(A, "<p>二</p>")
+        assert SB.append_scene_inner(dup, A, "<p>x</p>") is None
+        assert SB.append_scene_inner(_sec(A, "<p>一</p>"), A, "   ") is None

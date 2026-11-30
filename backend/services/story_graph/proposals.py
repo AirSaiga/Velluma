@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
-"""故事画布——AI 下一步建议与场景层临时展开（只返回临时建议，永不落正式图）。
+"""故事画布——AI 开篇 / 下一步建议与场景层临时展开（只返回临时建议，永不落正式图）。
 
-- scope=next_scenes：基于当前已认可的正文与正式路径，给 2～3 个真正不同的
-  下一步方向（为什么不只给同义标题：每条带 why/difference）；不给「最佳」；
-  不一次补出整张大纲；
+- scope=next_scenes：只有念头、尚无已写场景时，给彼此独立的第一场方案（opening=true），
+  不得把念头当成已发生的前情；已有已写场景时，才基于认可正文与正式路径给 2～3 个
+  真正不同的下一步方向（每条带 why/difference）；不给「最佳」，不一次补出整张大纲；
 - scope=scene_expansion：把作者已确认的一场展开成少量内部步骤（四类作者语言），
   重大转折不写进步骤而是标 major_turn 交回作者确认；
 - 两者都不写 Chapter、不写 StoryNode/StoryEdge、不自动批准；作者明确「保留」
@@ -29,6 +29,7 @@ from backend.services.utils.json_safe import parse_json_safe
 from backend.services.workflows.short_story.service import flush_recorder, result_ok
 
 from . import graph_service as G
+from . import progression as PG
 from . import prompts as P
 from . import structure as S
 from .candidates import trace_run_id
@@ -100,7 +101,7 @@ async def propose_next_scenes(
     db, graph: StoryGraph, *, chapter_id: Optional[str] = None, anchor_node_id: Optional[str] = None,
     instruction: str = "", count: int = DEFAULT_CANDIDATES,
 ) -> Dict[str, Any]:
-    """「想下一步」：返回少量下一步建议（临时，不落图）。anchor 缺省 = 章内最新已写场景。"""
+    """无已写场景时返回开篇方案，否则返回下一步建议（均不落图）。anchor 缺省 = 章内最新已写场景。"""
     instruction = (instruction or "").strip()[:INSTRUCTION_MAX]
     count = max(1, min(MAX_CANDIDATES, int(count or DEFAULT_CANDIDATES)))
     chapter = await _chapter(db, graph, chapter_id)
@@ -145,20 +146,22 @@ async def propose_next_scenes(
         block, _st = SB.unique_block(chapter.content_text or "", str(anchor_node_id))
         if block is not None:
             tail = _plain((chapter.content_text or "")[: block.end])
+    opening = not recent
     system_prompt, user_prompt = P.build_next_scenes_prompt(
         premise=graph.premise or "", chapter_title=chapter.title or chapter.chapter_name or f"第{chapter.chapter_number}章",
-        recent_path=recent, tail_plain=tail, instruction=instruction, count=count,
+        recent_path=recent, tail_plain=tail, instruction=instruction, count=count, opening=opening,
     )
     data = await _llm_json(db, graph, chapter, stage="story_graph.propose", system_prompt=system_prompt,
                            user_prompt=user_prompt)
     candidates = P.normalize_next_scenes(data, count)
     if not candidates:
-        raise G.GraphError("AI 没有给出可用的下一步建议：正式路径不变，可以重试或自己添加", 502, code="empty_output")
+        kind = "开篇" if opening else "下一步"
+        raise G.GraphError(f"AI 没有给出可用的{kind}建议：正式路径不变，可以重试或自己添加", 502, code="empty_output")
     return {
         "scope": "next_scenes",
         "chapter_id": str(chapter.id),
         "anchor_node_id": str(anchor_node_id) if anchor_node_id else (recent[-1]["id"] if recent else None),
-        "opening": not recent,
+        "opening": opening,
         "graph_revision": graph.revision,
         "candidates": candidates,
         "saved": False,
@@ -193,10 +196,19 @@ async def propose_scene_expansion(
     from . import scene_blocks as SB
 
     block, _st = SB.unique_block(chapter.content_text or "", str(node.id))
+    current_scene_plain = ""
     if block is not None:
         tail = _plain((chapter.content_text or "")[: block.start])
+        current_scene_plain = _plain(SB.scene_inner(chapter.content_text or "", block))
+    child_dicts = [S.node_dict(b) for b in await G._children(db, node.id)]
+    accepted = PG.accepted_prefix(child_dicts)
+    remaining_only = bool(accepted)
+    if remaining_only and not PG.remaining_beats(child_dicts):
+        raise G.GraphError("这一场的步骤都已写完：可以修改正文，或另加一个新步骤后再规划", 409, code="all_steps_done")
     system_prompt, user_prompt = P.build_scene_expansion_prompt(
         premise=graph.premise or "", node=S.node_dict(node), tail_plain=tail, instruction=instruction,
+        remaining_only=remaining_only, current_scene_plain=current_scene_plain,
+        completed_beat_titles=[str(b.get("title") or "") for b in accepted],
     )
     data = await _llm_json(db, graph, chapter, stage="story_graph.expand", system_prompt=system_prompt,
                            user_prompt=user_prompt)
@@ -208,5 +220,7 @@ async def propose_scene_expansion(
         "graph_revision": graph.revision,
         "beats": out["beats"],
         "major_turn": out["major_turn"],
+        "remaining_only": remaining_only,
+        "completed_beat_ids": [str(b.get("id")) for b in accepted],
         "saved": False,
     }

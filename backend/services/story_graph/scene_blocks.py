@@ -255,6 +255,29 @@ def replace_scene_inner(html: Optional[str], node_id: str, new_inner_html: str) 
     return text[:block.inner_start] + (new_inner_html or "").strip() + text[block.inner_end:]
 
 
+def append_scene_inner(html: Optional[str], node_id: str, inner_html: str) -> Optional[str]:
+    """把一段新内文追加到唯一场景容器内文末尾（逐步 / 剩余步骤采纳的唯一拼接口径）。
+
+    - 归属非唯一 → None（调用方拒绝，不猜范围）；
+    - 已有内文非空 → 追加在末尾（保留已写前缀，一次只追加一份新内文）；
+    - 已有内文为空 → 直接写入（首次单步采纳建出的空场同样适用）。
+    调用方负责 Chapter CAS 与「候选只采纳一次」的状态机；本函数不做去重猜测。
+    """
+    text = html or ""
+    block, _st = unique_block(text, node_id)
+    if block is None:
+        return None
+    existing = scene_inner(text, block)
+    addition = (inner_html or "").strip()
+    if not addition:
+        return None
+    if not existing.strip():
+        merged = addition
+    else:
+        merged = existing.rstrip() + "\n" + addition
+    return text[:block.inner_start] + merged + text[block.inner_end:]
+
+
 def remove_scene_section(html: Optional[str], node_id: str) -> Optional[str]:
     """整个摘掉场景容器（含里面的正文——只在作者明确「删除正文」时调用）。
 
