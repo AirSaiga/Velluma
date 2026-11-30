@@ -45,13 +45,13 @@ router = APIRouter(prefix="/api/chapters", tags=["adaptive"])
 # 埋点文件路径锚定项目根（与 backend/database.py 的 _sqlite_db_path 同款推导）：
 # 相对路径 "data/…" 会随服务启动 CWD 漂移（不同目录启动各写一份）。惰性函数而非
 # 模块常量——尊重 VELLUMA_DATA_DIR 运行时覆盖（打包/便携场景启动后才注入）。
-# 注：本文件位于 backend/routes/chapter_generation/，上三级即项目根。
+# 注：本文件位于 backend/routes/chapter_generation/adaptive/，上四级即项目根。
 _COLLAB_EVENTS_MAX_BYTES = 5 * 1024 * 1024  # 单文件 5MB 上限：超出轮转一份（个人镜子只需近期数据）
 
 
 def _collab_events_path() -> Path:
     """协作埋点 JSONL 路径（<data>/collab_events.jsonl，锚定项目根不随 CWD 漂移）。"""
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     data_dir = Path(os.getenv("VELLUMA_DATA_DIR") or (root / "data"))
     return data_dir / "collab_events.jsonl"
 

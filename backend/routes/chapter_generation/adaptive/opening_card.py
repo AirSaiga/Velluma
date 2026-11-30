@@ -37,7 +37,7 @@ def _metrics_path() -> Path:
 
     路径推导与 collab_events 同款（events.py 的坑：相对路径随启动 CWD 漂移）。
     """
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     data_dir = Path(os.getenv("VELLUMA_DATA_DIR") or (root / "data"))
     return data_dir / "opening_card_metrics.jsonl"
 

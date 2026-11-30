@@ -6,16 +6,19 @@
 - 只检索固定公开入口，不接收调用方 URL，不绕过登录/验证码/反爬；
 - 网页标题与摘要一律是不可信数据，不能成为模型指令；
 - 没有真实来源就抛 TopicResearchError，禁止离线编造“调研结果”；
-- RSS pubDate 不作为网页发布日期或题材时效证据输出。
+- RSS pubDate 不作为网页发布日期或题材时效证据输出；
+- 字体混淆（私用区码位）页面按不可读处理，不尝试反混淆——那属于绕过反爬。
 """
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit, urlunsplit
 
@@ -29,16 +32,33 @@ from backend.services.utils.json_safe import parse_json_safe
 logger = logging.getLogger(__name__)
 
 BING_RSS_URL = "https://cn.bing.com/search"
-# 固定官方公开榜单：不是搜索摘要的替代品，而是当前题材信号的直接证据。
+# 官方榜单：只读「没被字体混淆的部分」，不反混淆字体。
+# 番茄把榜单的展示文字换成私用区码位（字体反爬），但榜单页内嵌 JSON 里的名次 / 书号 /
+# 在读数 / 字数都是 ASCII，书籍详情页（给搜索引擎看的 SEO 落地页）整页可读——
+# 于是拿「名次 + 书号」去详情页取书名 / 标签 / 简介，既拿到真实榜单，也不碰字体映射。
 # 不接收作者 URL、不追踪搜索结果全文，避免通用代理 / 内网访问面。
-FANQIE_RANKS = (
+BOARD_RANKS = (
     ("https://fanqienovel.com/rank/1_1", "番茄小说 · 男频新书榜（官方）"),
     ("https://fanqienovel.com/rank/0_1", "番茄小说 · 女频新书榜（官方）"),
-    ("https://fanqienovel.com/rank/1_2", "番茄小说 · 男频阅读榜（官方）"),
-    ("https://fanqienovel.com/rank/0_2", "番茄小说 · 女频阅读榜（官方）"),
 )
+# 阅读榜 /rank/1_2、/rank/0_2 结构相同，待新书榜链路稳定后再启用（每榜多 10 个详情请求）。
+FANQIE_BOOK_URL = "https://fanqienovel.com/page/"
+BOARD_BOOKS = 10
+BOARD_CONCURRENCY = 6
+BOARD_DETAIL_BUDGET = 8.0
+BOARD_MIN_BOOKS = 3
+BOARD_CACHE_TTL_SECONDS = 6 * 3600
+# 榜单每天 15:00 才更新；缓存同一进程内的解析结果，避免重复抓取。
+_BOARD_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 MAX_SOURCES = 12
-MAX_RSS_BYTES = 2_000_000
+MAX_RESPONSE_BYTES = 2_000_000
+# 字体反爬：站点用自定义字体把可见汉字渲染成 Unicode 私用区码位（缺字体时上屏为方块）。
+# 番茄榜单实测私用区占比约 38%（2400 字摘要里 900+ 个），纯文本抽取拿不到真实汉字，
+# 字体反混淆属于绕过反爬，故一律按不可读剔除；成段出现即整条来源丢弃，绝不进材料袋或上屏。
+_UNREADABLE_CHARS = "\ue000-\uf8ff\ufffd\U000f0000-\U000ffffd\U00100000-\U0010fffd"
+_UNREADABLE_RE = re.compile(f"[{_UNREADABLE_CHARS}]")
+# 图标字体只会有零星单个码位；同一段文本出现这么多个不可读码位只能是字体混淆。
+MAX_UNREADABLE_CHARS = 4
 REQUEST_TIMEOUT = httpx.Timeout(10.0, connect=4.0)
 RELEVANCE_TERMS = (
     "小说", "网文", "网络文学", "题材", "新书", "热门", "榜单", "风向标",
@@ -85,8 +105,8 @@ class _SnippetTextParser(HTMLParser):
             self.parts.append(data)
 
 
-def _clean_text(value: Any, *, limit: int = 800) -> str:
-    """剥 HTML、合并空白并截断；仅处理文本，不执行其中任何内容。"""
+def _html_to_text(value: Any) -> str:
+    """HTML → 纯文本（剥 script/style、合并空白）；不做可信度判断，也不丢不可读码位。"""
     if value is None:
         return ""
     parser = _SnippetTextParser()
@@ -96,6 +116,22 @@ def _clean_text(value: Any, *, limit: int = 800) -> str:
         text = " ".join(parser.parts)
     except Exception:
         text = re.sub(r"<[^>]*>", " ", str(value))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _count_unreadable(text: str) -> int:
+    """统计私用区 / 替换符码位数：>0 即说明这段文本拿不到完整汉字。"""
+    return len(_UNREADABLE_RE.findall(text))
+
+
+def _strip_unreadable(text: str) -> str:
+    """剔除不可读码位；用于兜底，真正成段的字体混淆由来源级闸门整条拒绝。"""
+    return _UNREADABLE_RE.sub("", text)
+
+
+def _clean_text(value: Any, *, limit: int = 800) -> str:
+    """剥 HTML、剔除不可读码位、合并空白并截断；仅处理文本，不执行其中任何内容。"""
+    text = _strip_unreadable(_html_to_text(value))
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", text)
     return re.sub(r"\s+", " ", text).strip()[:limit]
 
@@ -140,9 +176,14 @@ def _parse_rss_sources(xml_text: str) -> List[Dict[str, str]]:
     sources: List[Dict[str, str]] = []
     seen_urls = set()
     for item in root.findall("./channel/item"):
-        title = _clean_text(item.findtext("title"), limit=240)
-        snippet = _clean_text(item.findtext("description"), limit=800)
+        raw_title = _html_to_text(item.findtext("title"))
+        raw_snippet = _html_to_text(item.findtext("description"))
         url = _normalize_http_url(item.findtext("link"))
+        # 摘要本身来自字体混淆页时同样是不可读码位，宁可少一条来源也不给模型/作者方块字。
+        if _count_unreadable(f"{raw_title} {raw_snippet}") >= MAX_UNREADABLE_CHARS:
+            continue
+        title = _clean_text(raw_title, limit=240)
+        snippet = _clean_text(raw_snippet, limit=800)
         if not title or not snippet or not url or url in seen_urls:
             continue
         relevance_text = f"{title} {snippet}"
@@ -156,31 +197,165 @@ def _parse_rss_sources(xml_text: str) -> List[Dict[str, str]]:
 async def _search_one(client: httpx.AsyncClient, query: str) -> List[Dict[str, str]]:
     response = await client.get(BING_RSS_URL, params={"format": "rss", "q": query})
     response.raise_for_status()
-    if len(response.content) > MAX_RSS_BYTES:
+    if len(response.content) > MAX_RESPONSE_BYTES:
         raise TopicResearchError("搜索响应超过大小限制")
     return _parse_rss_sources(response.text)
 
 
-def _parse_fanqie_rank(html: str, title: str, url: str) -> Dict[str, str]:
-    """官方榜单 HTML → 有界纯文本；保留统计口径、前排作品的标签与公开在读数。"""
-    text = _clean_text(html, limit=500_000)
-    start = text.find("统计时间")
-    if start < 0:
-        start = text.find("榜单说明")
-    excerpt = text[start if start >= 0 else 0:]
-    # 网页文本可能含脚本外的导航噪声；限制材料长度，不把整页塞给模型。
-    excerpt = excerpt[:2400]
-    if "榜" not in excerpt and "在读" not in excerpt:
-        raise TopicResearchError("番茄榜单返回内容缺少可识别的榜单信息")
-    return {"title": title, "url": url, "snippet": excerpt}
+def _as_int(value: Any) -> int:
+    """榜单 JSON 里的数字既可能是 int 也可能是数字字符串；无法解析按 0。"""
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return 0
 
 
-async def _search_fanqie_rank(client: httpx.AsyncClient, title: str, url: str) -> Dict[str, str]:
+def _extract_initial_state(html: str) -> Optional[Dict[str, Any]]:
+    """取榜单页内嵌的 window.__INITIAL_STATE__（纯 JSON 对象），失败返回 None。"""
+    marker = "window.__INITIAL_STATE__="
+    index = html.find(marker)
+    if index < 0:
+        return None
+    try:
+        state, _end = json.JSONDecoder().raw_decode(html, index + len(marker))
+    except (ValueError, TypeError):
+        return None
+    return state if isinstance(state, dict) else None
+
+
+def _rank_entries(html: str) -> List[Dict[str, Any]]:
+    """从榜单页 JSON 取「没被混淆的部分」：名次 / 书号 / 在读数 / 字数 / 连载状态。"""
+    state = _extract_initial_state(html)
+    rank = state.get("rank") if state else None
+    book_list = rank.get("book_list") if isinstance(rank, dict) else None
+    if not isinstance(book_list, list):
+        return []
+    entries: List[Dict[str, Any]] = []
+    for item in book_list:
+        if not isinstance(item, dict):
+            continue
+        book_id = str(item.get("bookId") or "").strip()
+        if not book_id.isdigit():
+            continue
+        entries.append({
+            "book_id": book_id,
+            "pos": _as_int(item.get("currentPos")),
+            "reads": _as_int(item.get("read_count")),
+            "words": _as_int(item.get("wordNumber")),
+            "serial": _as_int(item.get("creationStatus")) != 0,
+        })
+    entries.sort(key=lambda entry: entry["pos"] or 0)
+    return entries
+
+
+def _rank_updated_label(html: str) -> str:
+    """榜单页里「统计时间截止至 11-28 24:00」这一段是明文可读的。"""
+    match = re.search(r"统计时间[^0-9]{0,12}(\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2})", _html_to_text(html))
+    return match.group(1) if match else ""
+
+
+def _parse_board_book(html: str) -> Optional[Dict[str, Any]]:
+    """书籍详情页 → 书名 / 标签 / 简介；页面被混淆或结构不认识就丢弃这本书。"""
+    if _count_unreadable(html) >= MAX_UNREADABLE_CHARS:
+        return None
+    title_match = re.search(r"<title>(.*?)</title>", html, re.S)
+    if not title_match:
+        return None
+    title = _clean_text(title_match.group(1).split("完整版在线免费阅读")[0], limit=120)
+    if not title:
+        return None
+    tags: List[str] = []
+    tag_match = re.search(
+        r"(?:连载中|已完结|完结)\s*(.+?)\s*\d+(?:\.\d+)?\s*万\s*字",
+        _html_to_text(html),
+    )
+    if tag_match:
+        tags = [tag for tag in tag_match.group(1).split() if tag][:6]
+    blurb_match = re.search(r'<meta name="description" content="(.*?)"', html, re.S)
+    blurb = ""
+    if blurb_match:
+        blurb = _clean_text(blurb_match.group(1), limit=220)
+        blurb = re.sub(r"^番茄小说提供.*?番茄小说网。", "", blurb).strip()
+    return {"title": title, "tags": tags, "blurb": blurb}
+
+
+def _format_count(value: int) -> str:
+    return f"{value / 10000:.1f}万" if value >= 10000 else str(value)
+
+
+def _board_source(label: str, url: str, updated: str, books: List[Dict[str, Any]]) -> Dict[str, str]:
+    """把解析出的榜单拼成一条可读来源；数字全部由代码统计，模型只能复述。"""
+    lines = []
+    for book in books:
+        tags = "·".join(book["tags"]) or "无标签"
+        serial = "" if book["serial"] else "已完结，"
+        lines.append(
+            f"{book['pos']}.《{book['title']}》{tags}，{serial}在读 {_format_count(book['reads'])}"
+        )
+    counts = Counter(tag for book in books for tag in book["tags"])
+    top_tags = "、".join(f"{tag} {count}" for tag, count in counts.most_common(8))
+    snippet = (
+        f"番茄公开页面（自动读取，可能随时失效）；统计时间 {updated or '未标注'}；"
+        f"排名按在读数排序，前 {len(books)} 名："
+        + "；".join(lines)
+        + (f"。标签出现次数：{top_tags}。" if top_tags else "。")
+    )
+    return {
+        "title": f"{label} · 前 {len(books)} 名",
+        "url": url,
+        "snippet": snippet[:1400],
+    }
+
+
+async def _fetch_board(client: httpx.AsyncClient, url: str, label: str) -> Dict[str, str]:
+    """榜单页取名次与书号 → 并发拉详情页取可读书名；结果按 6 小时缓存。"""
+    cached = _BOARD_CACHE.get(url)
+    if cached and time.monotonic() - cached[0] < BOARD_CACHE_TTL_SECONDS:
+        return cached[1]
+
     response = await client.get(url)
     response.raise_for_status()
-    if len(response.content) > MAX_RSS_BYTES:
-        raise TopicResearchError("番茄榜单响应超过大小限制")
-    return _parse_fanqie_rank(response.text, title, url)
+    if len(response.content) > MAX_RESPONSE_BYTES:
+        raise TopicResearchError("榜单响应超过大小限制")
+    entries = _rank_entries(response.text)[:BOARD_BOOKS]
+    if not entries:
+        raise TopicResearchError("榜单页没有可解析的名次数据")
+    updated = _rank_updated_label(response.text)
+
+    semaphore = asyncio.Semaphore(BOARD_CONCURRENCY)
+
+    async def load(entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        async with semaphore:
+            detail = await client.get(f"{FANQIE_BOOK_URL}{entry['book_id']}")
+            detail.raise_for_status()
+            if len(detail.content) > MAX_RESPONSE_BYTES:
+                return None
+            parsed = _parse_board_book(detail.text)
+        if not parsed:
+            return None
+        return {**entry, **parsed}
+
+    tasks = {asyncio.create_task(load(entry)): entry for entry in entries}
+    done, pending = await asyncio.wait(tasks, timeout=BOARD_DETAIL_BUDGET)
+    for task in pending:
+        task.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+
+    books: List[Dict[str, Any]] = []
+    for task in done:
+        if task.cancelled() or task.exception():
+            continue
+        parsed = task.result()
+        if parsed:
+            books.append(parsed)
+    books.sort(key=lambda book: book["pos"] or 0)
+    if len(books) < BOARD_MIN_BOOKS:
+        raise TopicResearchError("榜单详情页不可读，无法还原书目")
+
+    source = _board_source(label, url, updated, books)
+    _BOARD_CACHE[url] = (time.monotonic(), source)
+    return source
 
 
 async def search_public_sources(preference: str = "") -> List[Dict[str, str]]:
@@ -195,7 +370,7 @@ async def search_public_sources(preference: str = "") -> List[Dict[str, str]]:
     ) as client:
         tasks = [
             *(_search_one(client, query) for query in queries),
-            *(_search_fanqie_rank(client, title, url) for url, title in FANQIE_RANKS),
+            *(_fetch_board(client, url, label) for url, label in BOARD_RANKS),
         ]
         batches = list(await asyncio.gather(*tasks, return_exceptions=True))
 
@@ -214,9 +389,10 @@ async def search_public_sources(preference: str = "") -> List[Dict[str, str]]:
         })
 
     # 官方榜单先消费 12 条预算，避免泛搜索首页挤掉直接证据。
-    labels = [*queries, *(title for _url, title in FANQIE_RANKS)]
+    board_labels = {label for _url, label in BOARD_RANKS}
+    labels = [*queries, *(label for _url, label in BOARD_RANKS)]
     pairs = list(zip(labels, batches))
-    pairs.sort(key=lambda pair: 0 if pair[0] in {title for _url, title in FANQIE_RANKS} else 1)
+    pairs.sort(key=lambda pair: 0 if pair[0] in board_labels else 1)
     for label, batch in pairs:
         if isinstance(batch, BaseException):
             logger.warning("[TopicResearch] 来源失败 %r: %s: %s", label, type(batch).__name__, batch)
@@ -244,6 +420,7 @@ def _build_prompts(preference: str, sources: List[Dict[str, str]], work_kind: st
 - 先抽象题材、读者情绪与篇幅等信号，再独立构思；不得复用来源中的具体人物、事件链或连续句段。
 - 不得只换名称/背景而保留特定事件链。
 - 不得编造排名、销量、热度或平台官方结论。RSS pubDate 不得当作网页发布日期，也不得用来证明时效。
+- 材料里的榜单名次、在读数、字数与标签频次由代码统计：引用时只能复述材料中的数字，不得改写、换算或外推。
 - why_now 只能作谨慎的趋势解释；材料不足时使用保守措辞。不得声称绝对原创或零借鉴。
 
 【输出契约】

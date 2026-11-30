@@ -221,3 +221,8 @@
 - **F1 stitch 基座快照锁**：`services/prompts/test_stitch_base_snapshot.py` 对基座 17 块常量文案（`_ADAPTIVE_SYSTEM`/续写五律/视点锁四锁/桥接铁律块/五模式 user 模板代表渲染）做 SHA256 锁，改一字即红——「动基座」从此必须显式更新哈希确认（更新程序在测试文件头注释）；对齐质感契约哈希锁先例（`texture_contracts.py`）。
 - **F2 快照对拍 + 双跑工具**：`scripts/prompt_snapshot.py` 纯渲染快照落 `logs/prompt_snapshots/{ts}/`（复用现有装配函数，零 LLM 只读 DB）；`scripts/prompt_replay.py` 旧/新 prompt 同模型双跑，确定性闸门（字数闸/禁词/ghost_guard 快检）自动判分，裁决落 `data/prompt_replay_log.jsonl` 供 AI 二次修改反馈。非目标：不做产品化 A/B 平台、本轮不动 prompt 文案本身。
 - **F2d 全局版本号**：`services/prompts/prompt_version.py` 持 `PROMPT_VERSION`（首版 `2026-09-24.1`）进 `adaptive_stitch_complete` trace 事件与快照 manifest；与 DOCK_PIPELINE_VERSION 缓存盐职责互斥（一个管措辞归因、一个管缓存失效），递增纪律写入 AGENTS「改 Prompt」条。测试基线随批 1618→1646（快照锁 +20 / embedding 分批对拍 +8）。
+
+### adaptive 本地台账根目录漂移（2026-11-30 架构收敛审计修复）
+
+- `events.py` 与 `opening_card.py` 从单文件路由拆入 `adaptive/` 包后仍沿用 `Path(__file__).resolve().parents[3]`，默认路径实际落到 `backend/data/`，而非项目根 `data/`；备份/还原/删书清理由 `logs_io.py` 复用这两个路径助手，会同步读错目录。此前测试全部 monkeypatch 路径，未覆盖默认路径。
+- 新增 `test_ledger_paths.py` 锁默认项目根与 `VELLUMA_DATA_DIR` 覆盖；修复前两用例如实失败（均指向 `backend/data/`），两处改 `parents[4]` 后，新路径测试 + 清空协作事件 + 开章卡/读者清单 + 整书备份往返共 **19 passed**。未迁移或删除任何现存台账，未触碰真实数据目录。
