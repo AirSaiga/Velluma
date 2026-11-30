@@ -1,82 +1,12 @@
 # SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
+"""共享工具包。
+
+本文件不提供统一 re-export；请直接导入子模块：
+- logging.py: 业务日志封装与日志前缀
+- sse.py: SSE 事件帧构建
+- timeout.py: 超时/重试辅助
+- prompt_logger.py: prompt 日志记录器
+- html_text.py: HTML 转纯文本
+- json_safe.py: 容错 JSON 解析
 """
-Velluma - AI Novel Writing Assistant
-Copyright (C) 2026 Velluma Project Contributors
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
-
-from .logging import (
-    ServiceLogger,
-    LOG_PREFIX_RAG,
-    LOG_PREFIX_PROMPT_LOGGER,
-    LOG_PREFIX_EMBEDDING,
-    LOG_PREFIX_SUMMARY,
-    LOG_PREFIX_WORKFLOW,
-    LOG_PREFIX_SYSTEM,
-    log_info,
-    log_warning,
-    log_error,
-    log_debug,
-)
-from .sse import (
-    build_sse_event,
-    build_sse_metric_frame,
-    build_sse_text_chunk,
-    build_sse_done,
-    build_sse_error,
-)
-from .timeout import (
-    timed,
-    with_timeout,
-    TimeoutManager,
-)
-from .prompt_logger import (
-    PromptLogger,
-    create_logger,
-    get_logger,
-    clear_logger,
-)
-
-__all__ = [
-    # Logging
-    "ServiceLogger",
-    "LOG_PREFIX_RAG",
-    "LOG_PREFIX_PROMPT_LOGGER",
-    "LOG_PREFIX_EMBEDDING",
-    "LOG_PREFIX_SUMMARY",
-    "LOG_PREFIX_WORKFLOW",
-    "LOG_PREFIX_SYSTEM",
-    "log_info",
-    "log_warning",
-    "log_error",
-    "log_debug",
-    # SSE
-    "build_sse_event",
-    "build_sse_metric_frame",
-    "build_sse_text_chunk",
-    "build_sse_done",
-    "build_sse_error",
-    # Timeout
-    "timed",
-    "with_timeout",
-    "TimeoutManager",
-    # Sanitizer
-    # Prompt Logger
-    "PromptLogger",
-    "create_logger",
-    "get_logger",
-    "clear_logger",
-]

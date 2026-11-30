@@ -1,45 +1,20 @@
 # SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
+"""世界设定与推演服务命名空间。
+
+本包不是统一函数出口，也不提供稳定的 ``from backend.services.world import X``
+重导出；请按领域直接导入具体子模块，例如：
+
+- ``backend.services.world.event_parser``：正文/速记事件解析
+- ``backend.services.world.event_scout``：事件候选侦察
+- ``backend.services.world.fact_check``：世界事实核查
+- ``backend.services.world.digest``：世界总账编译
+- ``backend.services.world.scene_slice``：此刻场景切片
+- ``backend.services.world.ask_book``：问书材料聚合
+- ``backend.services.world.reader_ledger``：开章卡/读者清单
+- ``backend.services.world.belief`` / ``fold`` / ``temporal_edges`` / ``spatial`` /
+  ``location_tree`` / ``implicit_graph`` / ``negative_space`` / ``field_layers`` /
+  ``lexical_presence`` / ``active_scene`` / ``reality_check``：推演与认知面纯函数/服务
+
+世界状态的数据契约在 ``backend.schemas.world_state``。
 """
-Velluma - AI Novel Writing Assistant
-Copyright (C) 2026 Velluma Project Contributors
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
-
-"""
-世界状态服务模块 - 统一导出入口。
-
-职责：
-- 统一导出世界状态相关函数
-- 提供世界状态快照提取和更新
-
-子模块：
-
-主要功能：
-- 世界状态快照提取
-- 角色物理状态更新
-- 状态连续性管理
-
-依赖项：
-- backend.models: 数据模型
-- backend.world_state_schemas: 世界状态 schema
-"""
-
-
-__all__ = [
-    "CharacterInfo",
-    "extract_world_state_snapshot",
-    "update_character_physical_state",
-]

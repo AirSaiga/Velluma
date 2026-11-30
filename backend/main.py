@@ -1,48 +1,24 @@
 # SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
-"""
-Velluma - AI Novel Writing Assistant
-Copyright (C) 2026 Velluma Project Contributors
+"""Velluma 后端入口模块。
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+职责：FastAPI 应用实例、路由注册、中间件、lifespan、SPA 静态文件服务。
 
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU Affero General Public License for more details.
+数据库：
+- 默认 SQLite（不设 DATABASE_URL 时使用 data/velluma.db）
+- 显式 DATABASE_URL=postgresql+asyncpg://… 时走 PostgreSQL + pgvector
 
-You should have received a copy of the GNU Affero General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+写作形态：
+- NLE-ADF 3.0（/adaptive/*）是前端默认写作主线
+- 故事画布走 /story-graph*，正文事实源仍是 Chapter.content_text
+- ADF（/generate-adf）引擎本体保留，前端无 UI 入口
+- 章节优化走 /optimize_chapter 与 /optimize_selection
 
-"""
-StoryWeaver-Core 后端入口模块。
+主要能力：书籍/章节/世界/文风/设定工坊/故事画布/导入导出/备份还原/LLM 观测。
 
-职责：提供 FastAPI 应用实例、路由注册、中间件配置、SPA 静态文件服务。
-
-业务场景：
-- 作为 StoryWeaver 长篇小说 AI 写作平台的后端服务器
-- 提供 RESTful API 接口供前端调用
-- 托管打包后的前端静态资源（SPA 模式）
-
-主要功能：
-- 书籍、章节、角色、关系、记忆的 CRUD 接口
-- 章节生成工作流（规划→起草→统稿→审阅→精修）
-- 向量记忆 RAG 检索
-- 实时流式输出（SSE）
-
-依赖项：
-- FastAPI: Web 框架
-- SQLAlchemy: ORM
-- PostgreSQL + pgvector: 数据库
-- Uvicorn: ASGI 服务器
-
-使用方式：
-- 开发模式: python backend/main.py
-- 生产模式: uvicorn backend.main:app --host 0.0.0.0 --port 8000
+运行：
+- 开发：python backend/main.py（8002 起扫描可用端口，写 data/port.txt）
+- 生产：uvicorn backend.main:app --host 0.0.0.0 --port <固定端口>
 """
 
 import asyncio
@@ -346,7 +322,7 @@ async def lifespan(_: FastAPI):
 # =============================================================================
 # FastAPI 应用实例化
 # =============================================================================
-# 业务含义：StoryWeaver-Core 是一个长篇小说特化 AI 写作平台
+# 业务含义：Velluma 是一个长篇小说特化 AI 写作平台
 # 生命周期：lifespan 参数确保数据库在应用启动时已就绪
 app = FastAPI(
     title="StoryWeaver-Core API",
@@ -398,9 +374,9 @@ app.include_router(relationships_router)
 app.include_router(memories_router)
 app.include_router(text_formatting_router)
 app.include_router(chapter_generation_router)
-# 章节生成路由（引擎剥离后现状）：V3.2 ADF（/generate-adf，默认引擎，SSE）
-# + clarify-outline / cost-report / quality-report
-# （V4.1 Refinery 已于 2026-09-12 写后检查收敛批整体拔除——docs/reports/post-writing-checks-audit.md）
+# 章节生成路由：adaptive（/adaptive/*，前端默认写作主线）+ ADF（/generate-adf，
+# COMPAT，前端无 UI 入口；引擎本体保留）+ cost-report / quality-report。
+# clarify-outline 已归档，Refinery 已拔除。
 
 app.include_router(chapter_optimization_router)
 app.include_router(inspiration_router)

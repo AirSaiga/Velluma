@@ -100,7 +100,7 @@ from backend.services.generation.character_extraction import (
     CharacterExtractionResult,
 )
 from backend.services.workflows.snapshot_extractor import extract_world_terminal_state
-from backend.world_state_schemas import WorldTerminalState
+from backend.schemas.world_state import WorldTerminalState
 from backend.models import MemoryChunk
 
 logger = logging.getLogger(__name__)

@@ -48,7 +48,7 @@ from backend.services.context.budget import (
 )
 from backend.services.context.loader import load_full_chapter_context
 from backend.services.canon.consistency import build_canon_context_for_prompt
-from backend.services.workflows.adf.setting_resolver import build_worldview_text
+from backend.services.context.worldview_text import build_worldview_text
 
 logger = logging.getLogger(__name__)
 

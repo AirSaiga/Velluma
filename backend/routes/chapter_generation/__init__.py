@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: PolyForm-Shield-1.0.0
 # Copyright (C) 2026 Velluma Contributors
 """
-章节生成路由模块 - 提供章节生成的 API 路由。
+章节生成路由包 - 提供章节生成/辅助写作的 API 路由。
 
 职责：
-- 定义 ADF 生成引擎与 Refinery 精修的 API 端点
+- 注册 NLE-ADF 3.0 自适应写作路由（前端默认主线）
+- 保留 ADF（V3.2）引擎路由（COMPAT：引擎本体保留，前端已无 UI 入口）
 - 提供成本报告、质量报告等附属端点
 - 处理 SSE 流式响应
 
 模块结构：
-- adf.py: V3.2 ADF 引擎路由（引擎本体保留，前端已无 UI 入口）
-- adaptive/: NLE-ADF 3.0 自适应辅助路由包（前端默认路径；子模块清单见包 __init__）
+- adaptive/: NLE-ADF 3.0 自适应路由包（前端默认写作路径；子模块清单见包 __init__）
+- adf.py: V3.2 ADF 引擎路由（COMPAT，前端已无 UI 入口）
 - usage.py: generation_runs 的 adaptive 用量聚合（只读，B3）
 - 本文件: extra_router（cost-report / quality-report）
 
 引擎剥离（2026-07）：V3.0 Detonation / V3.1 Unified / V4.0 DualTrack 三套引擎路由
 及其专属的 stream_handler / progress_tracker / checkpoint_manager 已整体迁至
-backend/_deprecated/，本模块不再注册或导出它们。
+backend/_deprecated/，本模块不再注册或导出它们。Refinery 已于 2026-09-12 拔除。
 
 使用方式：
     from backend.routes.chapter_generation import router
@@ -36,16 +37,16 @@ from backend.repositories import (
 from backend.schemas import (
     QualityReportResponse,
 )
-# CP4.5：preview_agentic_beats / GenerateChapterAgenticRequest / PreviewResponse 已废弃
-# （合并闸门 /plan + /plan/confirm 取代；旧 preview-beats 端点已删除）
+# 历史说明：preview_agentic_beats / GenerateChapterAgenticRequest / PreviewResponse
+# 等 V4.0 双轨相关请求模型已停止使用；旧 preview-beats 端点已删除。
 from backend.services.utils.logging import get_runtime_logger
 from backend.models import GenerationRun
 
-# V3.2 ADF（Anchor-Driven Flow）引擎路由（当前默认引擎）
+# V3.2 ADF（Anchor-Driven Flow）引擎路由（COMPAT，前端无 UI 入口）
 from backend.routes.chapter_generation.adf import router as adf_router
 
 
-# NLE-ADF 3.0 自适应辅助路由（前端默认路径；端点清单以 adaptive/ 包各子模块的 @router 装饰器为准：
+# NLE-ADF 3.0 自适应路由包（前端默认写作路径；端点清单以 adaptive/ 各子模块的 @router 装饰器为准：
 # heartbeat / stitch-ghost / settle / finish / fix-sentence / reader-feedback / spine GET·PATCH / spine-suggest /
 # model / context-preview / event / constraints/summary / opening-card / ask-book
 # （05 瘦身后 events/summary 已拆——不存在 perceive/detect-branch/plan-suggest））
@@ -61,8 +62,9 @@ logger = get_runtime_logger(__name__)
 
 
 
-# CP4.5：/generate_chapter_agentic_preview_beats 已下线（合并闸门 /plan 取代）。
-# 旧端点 body 见 git history。新链路：/plan（联合预览）→ /plan/confirm（确认）→ /generate-chapter（流式生成）。
+# 历史说明：/generate_chapter_agentic_preview_beats、/plan、/plan/confirm、
+# /generate-chapter 等旧链路已随 V4.0 DualTrack 归档，本包不再注册。
+# 当前实际端点见 adaptive/adf/usage 子模块与本文件的 cost/quality 报告。
 
 # 2026-09-05：/clarify-outline 端点已归档——旧 V3 链的大纲澄清步骤，前端零调用；
 # execute_clarification_stage + clarification_prompts 一并迁入 backend/_deprecated/

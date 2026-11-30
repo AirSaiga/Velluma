@@ -18,16 +18,14 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-"""
-章节生成服务模块 (Facade)。
+"""角色动态状态更新服务。
 
-职责：统一导出所有章节生成相关的服务函数，供上层 (API 路由) 消费。
-内部实现分布在：
-- llm/: LLM 调用封装
-- prompts/: 提示词构建（按Agent类型拆分）
-- orchestration/: 代理工作流
+职责：根据章节正文与角色当前/历史状态，调用 reasoning 槽更新
+``Character.dynamic_state``。
 
-设计模式：Facade Pattern，隐藏底层复杂度，提供统一入口。
+说明：本模块不再是全量章节生成 Facade。``refine_draft`` 的正典在
+``backend.services.workflows.refining``，``generate_stream_response`` 的正典在
+``backend.services.llm.client``；调用方请直接导入正典模块。
 """
 
 import logging
@@ -36,8 +34,7 @@ from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 
 from backend.models import Character, Chapter
-from backend.services.workflows.refining import refine_draft
-from backend.services.llm import call_llm, generate_stream_response
+from backend.services.llm import call_llm
 
 if TYPE_CHECKING:
     from backend.repositories.character_repository import CharacterRepository
@@ -140,8 +137,5 @@ async def update_character_dynamic_state(
 
 
 __all__ = [
-    "generate_stream_response",
-    "call_llm",
     "update_character_dynamic_state",
-    "refine_draft",
 ]

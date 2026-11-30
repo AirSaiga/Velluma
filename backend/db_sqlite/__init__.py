@@ -20,17 +20,15 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 """
-SQLite 后端（PG → SQLite 迁移准备期模块，⚠ 切换日前不被任何现有代码 import）。
+SQLite 默认数据库路径实现（显式 DATABASE_URL 时仍走 PostgreSQL）。
 
-定位与红线（docs 决策：渐进准备、一次性切换）：
-- 本包是 SQLite 后端的全部实现：引擎/pragma、方言类型适配、建表与列迁移、
-  跨方言查询构件。现有 PG 路径（backend/database.py 等）零改动零引用本包，
-  保证准备期生产行为与迁移前完全一致。
-- 切换日动作（见模块各自文档字符串与任务清单）：main.py 的 init_db 分支、
-  canon_repository 接入 compat_queries、requirements 加 aiosqlite、
-  启动脚本/打包配置数据目录落地。
-- models.py 不做任何修改：PG 方言类型（UUID/JSONB/Vector）靠 type_compat
-  的方言编译注册在 SQLite 侧等效渲染（UUID 天然兼容，PoC 验证）。
+定位：
+- 不设 DATABASE_URL 时，backend/database.py 默认使用 data/velluma.db（SQLite），
+  本包提供引擎/pragma、方言类型适配、建表与列迁移、跨方言查询构件。
+- 显式 DATABASE_URL=postgresql+asyncpg://… 时走 PG 原路径（pgvector 向量记忆/
+  连接池/向量维度迁移全部保留），本包不参与该路径。
+- models.py 不做修改：PG 方言类型（UUID/JSONB/Vector）靠 type_compat 的方言编译
+  注册在 SQLite 侧等效渲染。
 
 模块地图：
 - engine.py        引擎与会话工厂（WAL / busy_timeout / foreign_keys 连接级 pragma）

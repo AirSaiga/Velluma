@@ -22,12 +22,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 观测层（Observability）模块。
 
 职责：
-- 记录单次 LLM 调用到 generation_runs 表（RunRecorder）
-- 提供 degraded 事件的轻量记录接口（record_degraded）
-- 为 Phase 0 T1（usage 采集）与 T5（降级显式化）提供物理载体
+- 记录单次 LLM 调用到 generation_runs 表（run_recorder.RunRecorder）
+- 写生成链路 trace JSONL（run_trace；adaptive 按章单文件）
+- 为用量面板/成本报告提供物理载体
 
 业务场景：
-- 生成主链路各阶段（planning/drafting/stitching/reviewing/refining/publish.*）
-  通过 RunRecorder 包装 call_llm_with_usage，自动落库调用计量
-- 降级点（Sketch 解析失败、校对异常等）通过 record_degraded 写入 degraded 字段
+- adaptive 心跳/续写/沉淀/完稿，故事画布候选与建议，短篇/ADF 生成等链路，
+  通过 RunRecorder 包装 call_llm_with_usage 自动落库调用计量
+- 降级点由调用方写入 degraded 字段/事件
+
+本文件仅作包说明，不提供稳定重导出；请直接导入子模块。
 """

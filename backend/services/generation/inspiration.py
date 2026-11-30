@@ -21,11 +21,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 灵感服务模块。
 
-职责：提供灵感/大纲扩展相关的 LLM 调用逻辑。
+职责：加载灵感生成上下文，并调用 LLM 产出章节灵感条目。
 
 主要功能：
-- 扩展写作灵感
-- 扩展章节大纲
+- load_inspiration_context: 装配书籍/章节/角色/伏笔上下文
+- generate_inspirations: 生成结构化灵感条目
 
 使用场景：
 - routes/inspiration.py: 灵感路由调用
@@ -284,101 +284,3 @@ async def generate_inspirations(
         import logging
         logging.getLogger(__name__).error(f"Failed to generate inspirations: {e}")
         return []
-
-
-async def expand_inspiration(
-    user_prompt: str,
-    max_tokens: int = 2048,
-    temperature: float = 0.8,
-) -> Optional[dict]:
-    """
-    扩展写作灵感。
-
-    Args:
-        user_prompt: 用户输入的灵感描述
-        api_key: API Key
-        base_url: Base URL
-        model: 模型名称
-        max_tokens: 最大 token 数
-        temperature: 温度参数
-
-    Returns:
-        扩展后的灵感内容字典或 None
-    """
-    system_prompt = """你是一个创意写作助手。根据用户提供的简短灵感片段，扩展成一个丰富的写作场景。
-
-请生成包含以下要素的扩展内容：
-1. 场景设定：时间、地点、环境
-2. 主要人物：外貌、性格、心理
-3. 冲突萌芽：即将发生的关键事件
-4. 悬念钩子：让读者想继续阅读的元素
-
-请以 JSON 格式返回，包含以下字段：
-- scene_setting: 场景设定（100-200字）
-- main_characters: 主要人物列表（每个100-150字）
-- conflict_seed: 冲突萌芽（50-100字）
-- hook: 悬念钩子（50-100字）
-
-确保内容具有创意性和文学性。"""
-
-    try:
-        response = await call_llm(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            # 灵感生成是文学创意产出（2026-09-15 槽位归位），归写作槽
-            model_type="creative",
-            temperature=temperature,
-            max_tokens=max_tokens,
-            response_format={"type": "json_object"},
-        )
-
-        if response:
-            return json.loads(response)
-        return None
-    except Exception as e:
-        return None
-
-
-async def expand_outline(
-    user_prompt: str,
-    max_tokens: int = 2048,
-    temperature: float = 0.7,
-) -> Optional[str]:
-    """
-    扩展章节大纲。
-
-    Args:
-        user_prompt: 用户输入的大纲描述
-        api_key: API Key
-        base_url: Base URL
-        model: 模型名称
-        max_tokens: 最大 token 数
-        temperature: 温度参数
-
-    Returns:
-        扩展后的大纲文本或 None
-    """
-    system_prompt = """你是一个专业的小说大纲助手。根据用户提供的简短大纲，扩展成一个结构完整、细节丰富的章节大纲。
-
-请生成包含以下要素的扩展大纲：
-1. 章节主题：核心思想和情感基调
-2. 情节点：按顺序列出3-5个关键情节点
-3. 角色弧线：本章中角色的心理变化
-4. 高潮设计：冲突爆发的具体设计
-5. 结尾悬念：为下一章埋下的钩子
-
-请用清晰的结构化格式输出，便于后续写作参考。"""
-
-    try:
-        response = await call_llm(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            # 灵感生成是文学创意产出（2026-09-15 槽位归位），归写作槽
-            model_type="creative",
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-
-        return response if response else None
-    except Exception as e:
-        return None

@@ -19,17 +19,20 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 """
-数据库配置模块。
+数据库配置模块（双路径）。
 
 核心职责：
-1. 异步 SQLAlchemy 引擎配置 (连接池管理)
-2. 会话依赖注入 (FastAPI 集成)
-3. 表结构初始化与迁移
+1. 异步 SQLAlchemy 引擎配置（SQLite 默认 NullPool；PG 显式连接池）
+2. 会话依赖注入（FastAPI 集成）
+3. 表结构初始化与启动迁移
 
-架构设计：
-- 使用 asyncpg 驱动实现真正的异步 I/O
-- 连接池预检 (pool_pre_ping) 防止连接因空闲超时被 DB 关闭
-- 迁移策略：应用启动时检查并添加缺失列 (非生产级，建议使用 Alembic)
+路径：
+- 不设 DATABASE_URL → SQLite（data/velluma.db），由 backend/db_sqlite 提供引擎/
+  pragma/方言适配；本文件负责选择路径与 init_db 分支。
+- 显式 DATABASE_URL=postgresql+asyncpg://… → PostgreSQL + pgvector（asyncpg 驱动、
+  连接池预检、向量维度迁移均保留）。
+
+迁移策略：应用启动时检查并添加缺失列（非 Alembic），改 ORM 后同步 MIGRATIONS。
 """
 
 import logging

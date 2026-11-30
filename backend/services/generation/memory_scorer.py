@@ -24,15 +24,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 职责：提供记忆检索的评分计算逻辑，与数据访问层解耦。
 
 主要功能：
-- 计算记忆综合评分（语义相似度 + 时间衰减 + 伏笔权重）
-- 时间衰减计算
+- 计算记忆综合评分（语义相似度 + 时间衰减 + 伏笔权重；时间衰减内含于评分）
 
 使用场景：
 - repositories/memory_repository.py: 搜索相关记忆时使用
 """
 
 import math
-from datetime import datetime, timezone
 
 
 def compute_memory_score(
@@ -71,29 +69,3 @@ def compute_memory_score(
     safe_plot_weight = max(0.0, min(1.0, plot_weight))
     time_score = math.exp(-lambda_decay * safe_delta_days)
     return alpha * safe_cosine + beta * time_score + gamma * safe_plot_weight
-
-
-def calculate_time_decay_score(
-    created_at: datetime,
-    lambda_decay: float = 0.1,
-    now: datetime = None,
-) -> float:
-    """
-    计算时间衰减得分。
-
-    Args:
-        created_at: 记忆创建时间
-        lambda_decay: 衰减系数
-        now: 当前时间，默认为 datetime.now(timezone.utc)
-
-    Returns:
-        float: 时间衰减得分 (0-1)
-    """
-    if now is None:
-        now = datetime.now(timezone.utc)
-
-    if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
-
-    delta_days = (now - created_at).total_seconds() / 86400
-    return math.exp(-lambda_decay * max(0.0, delta_days))

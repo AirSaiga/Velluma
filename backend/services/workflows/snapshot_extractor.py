@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from backend.models import Chapter, Character, Asset
-from backend.world_state_schemas import (
+from backend.schemas.world_state import (
     WorldTerminalState,
     CharacterTerminalStatus,
     SceneTerminalStatus,
