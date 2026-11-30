@@ -4,11 +4,15 @@
 # 后端: py_compile 语法检查 + 契约自检 + pytest 全量（阻断）
 # 前端: TypeScript 类型检查 + vitest 全量（均阻断）
 # ----------------------------------------------------------------------------
-# 依赖说明：运行环境固定 Python 3.13（.python-version 同款）。requirements.txt
-# 里 pydantic==2.5.3 / pydantic-settings==2.1.0 / asyncpg==0.29.0 /
-# sqlalchemy[asyncio]==2.0.25 在这个版本上没有 wheel 或与 3.13 不兼容（测试
-# 收集阶段即报 TypingOnly 断言）。后端测试 job 先装 requirements，再用本地
-# 全量实测通过的精确版本覆盖这四个包；生产依赖锁定本身不在 CI 里改动。
+# 依赖说明：
+# - 后端运行环境固定 Python 3.13（.python-version 同款）。requirements.txt
+#   里 pydantic==2.5.3 / pydantic-settings==2.1.0 / asyncpg==0.29.0 /
+#   sqlalchemy[asyncio]==2.0.25 在 3.13 上没有 wheel 或不兼容（pydantic-core
+#   源码编译失败 / SQLAlchemy TypingOnly 断言）。后端测试 job 在装依赖前先用
+#   sed 把这四个版本替换成本地全量实测通过的精确版本，再一次性安装；生产
+#   依赖锁定本身不在 CI 里改动。
+# - 前端固定 Node 22：测试桩依赖其原生的 CustomEvent/EventTarget，Node 18 会
+#   在 vitest 里报 ReferenceError。
 # ============================================================================
 name: CI
 
@@ -37,8 +41,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements.txt
+          # 本 job 不装 pip 依赖：若开 cache，post 阶段会因缓存目录不存在而失败
 
       - name: Compile-check backend
         run: python -m compileall -q backend/
@@ -82,14 +85,17 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          # Python 3.13 兼容覆盖（版本见文件头说明，均为本地全量实测通过的组合）
-          python -m pip install \
-            "pydantic==2.12.5" \
-            "pydantic-settings==2.13.1" \
-            "asyncpg==0.31.0" \
-            "sqlalchemy[asyncio]==2.0.48" \
-            pytest pytest-asyncio
+          # 必须在装 requirements 之前替换四个问题版本：直接 pip install -r requirements.txt
+          # 会先尝试编译 pydantic-core 2.14.6（对应 pydantic 2.5.3）而在 Python 3.13 失败。
+          # 版本见文件头说明，均为本地全量实测通过的组合。
+          sed -e 's/^pydantic==2.5.3$/pydantic==2.12.5/' \
+              -e 's/^pydantic-settings==2.1.0$/pydantic-settings==2.13.1/' \
+              -e 's/^asyncpg==0.29.0$/asyncpg==0.31.0/' \
+              -e 's|^sqlalchemy\[asyncio\]==2.0.25$|sqlalchemy[asyncio]==2.0.48|' \
+              requirements.txt > requirements-ci.txt
+          grep -E '^(pydantic|pydantic-settings|asyncpg|sqlalchemy)' requirements-ci.txt
+          python -m pip install -r requirements-ci.txt
+          python -m pip install pytest pytest-asyncio
 
       - name: Run pytest
         run: python -m pytest backend --ignore=backend/_deprecated -q
@@ -106,7 +112,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "18"
+          # 测试桩依赖 Node 22 原生的 CustomEvent/EventTarget（见 heartbeatSeam.test.ts
+          # 与 batchAccept.test.ts 注释）；Node 18 下这些测试会 ReferenceError。
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
