@@ -43,6 +43,10 @@ jobs:
       - name: Launcher contract check
         run: python scripts/check_launcher_contract.py
 
+      # 阻断:架构防回潮(已删文件/ADF 归档 import/__all__/presentation 分层/打包过滤/架构文档)
+      - name: Architecture contract check
+        run: python scripts/check_architecture_contract.py
+
       # 非阻断:统计缺许可证 SPDX 头的在役 py 文件数,防缺口再生(批量补齐见 scripts/add_license_headers.py)
       - name: License header check (non-blocking)
         run: |

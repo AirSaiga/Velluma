@@ -5,6 +5,8 @@ AI 驱动的长篇小说写作桌面应用（FastAPI + Vue3 + Electron）。许�
 > **引擎现状**：后端生成设施——**NLE-ADF 3.0 自适应流**（`/adaptive/*`，**前端默认且是未来唯一主线**）；**BS-ADF 已整体归档** `backend/_deprecated/`（2026-08-19，涌现抽取迁出为 `services/adaptive/emergent_facts.py`）；**ADF**（V3.2，引擎本体保留但前端已无 UI 入口）；**Refinery 已拔除**（2026-09-12：手术原语迁 `services/text_surgery/`，读者反馈收编 `/adaptive/reader-feedback`）。
 >
 > **演进唯一权威**：`docs/iteration-roadmap.md`（已完结期次长叙事归档于 `docs/roadmap-archive.md`）。**各领域带日期的施工/事故叙事**已归入 `docs/incidents/`。本文件只沉淀全局契约与速查：领域细节以「领域档案索引」表所指档案为唯一权威，本文件对应节只留速查红线+指针。
+>
+> **现行模块地图**：`docs/architecture-current.md`（功能入口 / 服务域 / 事实源 / ACTIVE·COMPAT·ARCHIVED 边界）；架构收敛施工顺序与证据门槛见 `docs/design/architecture-convergence-2026-11-30.md`。
 
 ## 领域档案索引（改代码前按需必读）
 
@@ -101,7 +103,7 @@ backend/
 ├── models/                # ★ ORM 模型包（42 表按领域分 10 子模块——_common/narrative/entities/memory/generation/style/canon/world/setting_chat/story_graph，__init__ 全量 re-export，`from backend.models import X` 消费面零变化；跨模块 relationship 挂接在 _links.py）
 ├── database.py             # 异步引擎 + 启动时自动迁移（MIGRATIONS 列表）+ 向量维度迁移
 ├── core/  (config 端口扫描 / model_config 读 model_config.json / dependencies / exceptions)
-├── config/ (仅存 intent_driven/intent_engine 两活件；V4.0 参数推导层全家已归档 _deprecated/config/)
+（backend/config/ 已于 2026-11-30 删除：intent_driven/intent_engine 早已无现役文件或消费者；V4.0 参数推导层归档在 _deprecated/config/）
 ├── routes/                 # API 路由（均在 main.py 注册）
 │   └── chapter_generation/ # 包结构：__init__ 合并 adf/adaptive router + extra_router
 │       ├── adaptive/      #   ★ NLE-ADF 3.0（前端默认；拆包：schemas/heartbeat/settle_finish/stitch/preview/spine/world_read/events 八子模块 + __init__ 合并 router；确定性闸门/后处理下沉 services/adaptive/stitch_gates.py）；usage.py 同包：/adaptive/usage 章/书两级聚合
@@ -193,7 +195,7 @@ data/ logs/ .venv/
 - 「本章检查」从画布真实调用 `/adaptive/finish`（零新增实现）：正文不足如实「未运行」、AI 审阅缺席如实降级；重检旗标只在真实运行后清除，禁止用导航/清旗标冒充检查完成。
 - 稿纸旧失败保存重试带 `base_content_hash`（`PUT /chapters/{id}` 服务端 CAS）；本地草稿早于画布写入时默认「保留画布版本」；`useConfirmDialog` 请求归属发起组件（卸载不误取消别人的对话框）。
 - **作品类型（`Book.work_kind`，22 文档 §13）**：`novel`=长篇分章，`short_story`=单篇正文；`Chapter` 仅作统一存储容器，短篇 UI 不得出现第 N 章、章节目录、稿纸或新建章。统一创建页为短篇 / 长篇分别写入真实类型，历史短篇运行由数据迁移识别，其他旧书默认长篇且可在「编辑作品资料」纠正；不按章节数猜类型，非 NULL 的显式选择永不覆盖。
-- **当前场聚焦工作区（22 文档 §4.1 + §10，原型 `docs/design/story-canvas-focus-mock.html`）**：故事地图与当前场在中央切换，不再有右侧三页签；默认方向摘要 + 紧凑步骤导轨 + 正文同屏，正文进入当前场即加载。方向编辑 / 精细控制 / 结构操作在中央顶部原位展开；步骤一次只展开一个详情，宽屏可选固定 272px 中央提纲（先建宿主再切 Teleport，窄窗回收）；正文区唯一「写这一场」自动携带当前展开步骤。写后核对默认一行摘要，批注模式取 TipTap 实时草稿只读分段显示、证据唯一命中才就近，未定位不猜；原编辑器 `v-show` 保留，返回后选区 / 撤销 / 保存不变。全部可保存字段仍进 `detailDirty`，候选 CAS / 生成 / 取消 / 一书一权威不变；地图 DOM 与视口保留。**视觉降噪（§11）**：方向只留单行摘要，步骤为文字导轨而非胶囊卡，候选元信息至多两行，正文为独立纸面；不得再叠加重复标题、说明和标签。**作者文案与帮助（§12，`docs/design/story-canvas-copy-and-help.md`）：加快节奏 / 放慢节奏 / 按原设定重写等直白动作名，修改规则集中进 `components/HelpHint.vue`；悬浮 / 原生 focusin / 点击打开，Esc 只关？号并回焦、点外关闭，风险不藏 tooltip；`StoryNodeDetail` 的 Esc 必须 `defaultPrevented` 让位。
+- **当前场聚焦工作区（现行设计 `docs/design/story-canvas-scene-progression.md`，取代旧 272px 中央提纲）**：故事地图与当前场在中央切换，正文进入当前场即加载。宽屏 = 340px「总括 / 推进」左栏 + 连续正文右栏（工作区上限 1440px、正文纸面约 760px）；方向全部字段在左栏原位展开，路径 / 结构操作 / 画面参考低频折叠。中窄屏（≤1093px）左栏回收为入口 + 摘要，点开 `min(360px,88vw)` 保活抽屉（同一 DOM 与 dirty 状态），点外 / Esc 关闭并回焦，Esc 仍须给？号让位。写作范围共用同一候选与 Chapter 事务：整场 `write`、当前步 `write_step`、剩余 `write_remaining`；每次生成与采纳都停下，不自动连写下一步 / 下一场。步骤进度 = approved 步骤的 accepted 连续前缀，只由单步 / 剩余采纳、亲笔确认或显式重置写入；**不建立步骤—段落映射、不猜已采纳步骤的正文范围**，单步 / 剩余只追加不替换前缀，accepted 步骤由服务端锁定。写后核对仍取 TipTap 实时草稿只读分段显示、证据唯一命中才就近，原编辑器 `v-show` 保留选区 / 撤销 / 保存；全部可保存字段仍进 `detailDirty`，候选 CAS / 生成 / 取消 / 一书一权威与地图 DOM / 视口不变。**作者文案与帮助**：加快节奏 / 放慢节奏 / 按原设定重写等直白动作名，修改规则集中进 `components/HelpHint.vue`；风险不藏 tooltip，`StoryNodeDetail` 的 Esc 必须 `defaultPrevented` 让位。
 
 ### 世界设定层（World，★ 静态设定的唯一编辑源与生成数据源）
 
@@ -300,7 +302,7 @@ services/api/transport  ← 底层 HTTP
 
 ## 测试
 
-后端 pytest **2094 项**（2026-11-29 审查收口：地形无损 WebP 像素契约 +1；题材灵感调研与原创 / 单源换皮查重 +16；此前基线：故事画布 R1 两轮 +97、「模型与 API」重做 +1、交互减负期 +2）+ 前端 vitest **1019 项（118 文件）全绿**（2026-11-29 旧短篇退役 + 题材灵感调研新增 4 项 / 1 文件）（故事画布三轮 +89 / +12 文件、「模型与 API」重做 +22 / +2 文件；此前世界页 3D 全息投影装置批基线见 `docs/testing-guide.md`）。当前实测：后端全量 **2094**、前端 **1019/118**、vue-tsc、生产构建全绿；真实 Electron 新作入口 **12/12** + 题材灵感与原创性提示 **12/12**；真实 Electron（隔离数据目录 + mock 模型）：故事画布主旅程 39 项、第二轮 57 项 + 真实重启后 4 项、全键盘、视觉矩阵 8 项 × 缩放 1/1.5/2；交互减负 `run-editability.cjs` 43 项（逐字段保存 / 就地编辑 / 单屏无跳层 / 折叠与留空说明 / 生成阶段 / 键盘 / 窄窗明暗）；信息密度续修 48 项（三档宽度 / 正文首屏 / 对账与画面折叠 / 全宽抽屉）；中央聚焦 49 项（地图往返 / 单详情 Teleport / 实时批注零写 / 撤销保留 / 唯一主行动 / 窄窗明暗）；文案与作品类型 57 项（完整说明 / Esc 分层与回焦 / 原生 focusin / 短篇单篇与长篇分章切换）；「模型与 API」重做 31 项，证据 `data/acceptance/story-canvas-2026-11-27/` 本地留存。**测试怎么写/放哪/怎么跑/改码后更新哪些测试的唯一权威=`docs/testing-guide.md`**，含勿删清单与有意不测台账。后端工作流测试均为纯算法/LLM-mock 单测（不连真实 LLM/DB）：`.venv\Scripts\python.exe -m pytest backend --ignore=backend/_deprecated -q`（必须 venv 解释器+排除归档）。GUI 测试证据截图不入库、一律本地留存。
+后端 pytest **2153 项**（2026-11-29 念头首轮开篇 / 续写提示词分流 +1；题材调研取巧：榜单骨架 + 详情页还原真实榜单 +4；同日字体混淆收口：私用区清洗与来源级拒绝 +5；此前：地形无损 WebP 像素契约 +1；题材灵感调研与原创 / 单源换皮查重 +16；此前基线：故事画布 R1 两轮 +97、「模型与 API」重做 +1、交互减负期 +2）+ 前端 vitest **1048 项（120 文件）全绿**（2026-11-29 步骤详情头部排版与生成提示去重 +1；念头异步回填挂载后重量 +1；念头首屏无遮挡内容流 +1；念头首轮开篇状态与文案 +1；念头输入框自适应高度 +7/2 文件）（故事画布三轮 +89 / +12 文件、「模型与 API」重做 +22 / +2 文件；此前世界页 3D 全息投影装置批基线见 `docs/testing-guide.md`）。当前实测（2026-11-30 架构收敛第二轮）：后端全量 **2153**、前端 **1048/120**、vue-tsc、生产构建与离线 electron-builder --dir 产物核验全绿；真实 Electron 新作入口 **12/12** + 题材灵感与原创性提示 **12/12**；真实 Electron（隔离数据目录 + mock 模型）：故事画布主旅程 39 项、第二轮 57 项 + 真实重启后 4 项、全键盘、视觉矩阵 8 项 × 缩放 1/1.5/2；交互减负 `run-editability.cjs` 43 项（逐字段保存 / 就地编辑 / 单屏无跳层 / 折叠与留空说明 / 生成阶段 / 键盘 / 窄窗明暗）；信息密度续修 48 项（三档宽度 / 正文首屏 / 对账与画面折叠 / 全宽抽屉）；中央聚焦 49 项（地图往返 / 单详情 Teleport / 实时批注零写 / 撤销保留 / 唯一主行动 / 窄窗明暗）；文案与作品类型 57 项（完整说明 / Esc 分层与回焦 / 原生 focusin / 短篇单篇与长篇分章切换）；「模型与 API」重做 31 项，证据 `data/acceptance/story-canvas-2026-11-27/` 本地留存。**测试怎么写/放哪/怎么跑/改码后更新哪些测试的唯一权威=`docs/testing-guide.md`**，含勿删清单与有意不测台账。后端工作流测试均为纯算法/LLM-mock 单测（不连真实 LLM/DB）：`.venv\Scripts\python.exe -m pytest backend --ignore=backend/_deprecated -q`（必须 venv 解释器+排除归档）。GUI 测试证据截图不入库、一律本地留存。
 
 - 前端 vitest **只收集 `src/**/__tests__/**`**——新测试文件必须放 `__tests__/` 目录，放别处会被静默跳过
 - ADF：`workflows/adf/` 下 `test_consistency_guard`/`test_beat_patcher`/`test_state_tracker`

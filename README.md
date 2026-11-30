@@ -1,117 +1,150 @@
 # Velluma AI 小说写作助手
 
-**专为长篇小说创作设计的 AI 驱动写作助手，采用 NLE-ADF 3.0 自适应融合写作流（前端默认主线）+ ADF 锚驱动生成引擎**
+**作者主导、AI 柔性协作的本地小说写作桌面应用。支持长篇与短篇，从一个念头到故事画布、正文、世界设定与文风管理。**
 
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg)](https://www.python.org/)
 [![Vue.js](https://img.shields.io/badge/Vue-3.4-green.svg)](https://vuejs.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109-red.svg)](https://fastapi.tiangolo.com/)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-informational.svg)](LICENSE)
 
----
+Velluma 使用 **Vue 3 + TipTap + Electron** 构建写作界面，以 **FastAPI + SQLAlchemy** 提供本地服务。默认使用 SQLite，无需安装数据库；模型接入 OpenAI 兼容服务。
 
-## 目录
-
-- [项目简介](#项目简介)
-- [核心特性](#核心特性)
-- [技术栈](#技术栈)
-- [快速开始](#快速开始)
-- [项目结构](#项目结构)
-- [生成引擎](#生成引擎)
-- [数据模型](#数据模型)
-- [RAG 记忆检索](#rag-记忆检索)
-- [配置与环境变量](#配置与环境变量)
-- [常用命令](#常用命令)
-- [调试指南](#调试指南)
-- [常见问题](#常见问题)
-- [许可证](#许可证)
+项目的重点不是“一键代笔成书”，而是让作者始终掌握方向、正文与采纳权：AI 可以提出走向、生成候选、协助续写和检查一致性，但不会替作者静默决定故事。
 
 ---
 
-## 项目简介
+## 核心功能
 
-Velluma 是一个 AI 驱动的长篇小说写作助手**桌面应用**（Electron 容器）。写作主线为 **NLE-ADF 3.0 自适应融合写作台**（作者主导写作 + AI 柔性共生，打字即激活辅助层），并保留 ADF（锚驱动正向流）引擎本体与章节重写/局部优化功能。它专为长篇叙事设计，支持：
+### 从一个念头开始
 
-- 角色状态追踪与关系图谱
-- 基于 RAG 的智能记忆系统
-- 伏笔（Plot Ledger）追踪与管理
-- 全局资产（Asset）跨章节连续性管理
-- 事件推演的世界状态（谁在场、在哪、生死随叙事时刻折叠）
+- **统一新建作品**：在案头选择短篇或长篇，书名可留空、一个念头必填，创建后直接进入故事画布。
+- **短篇 / 长篇不同呈现**：长篇按章节组织，可在故事画布与稿纸间切换；短篇以单篇正文为中心，不显示章号、章节目录、新建章或稿纸切换入口。
+- **创建前题材灵感**：可选的联网调研功能，根据题材偏好与作品类型整理公开榜单、RSS 来源和创作方向；采纳点子只回填书名与念头，不会自动建书。
+- **来源与边界可见**：构思附来源编号及本次来源范围内的重合检查，不把结果包装成“全网原创保证”或市场成绩预测。
 
-### 目标用户
+### 故事画布：先确定方向，再写当前场
 
-- 网络小说作者
-- 长篇小说创作者
-- 需要 AI 辅助创作工具的写作爱好者
+故事画布是写作工作区的一种工作形态，适合用场景和步骤掌控故事：
+
+- 用场景节点、先后顺序与分支管理故事方向，AI 可提供下一场建议或将一场展开为内部步骤。
+- 方向经作者确认后才进入正式路径；AI 建议不会自动成为大纲，也不会自动写入正文。
+- 当前场支持 **写完整场、只写当前步、写完剩余步骤** 三种范围，每次生成与采纳都会停下，不自动连写下一步或下一场。
+- AI 正文先进入独立候选，可手编、加快节奏、放慢节奏或重写；只有作者采纳后才原子写入章节。
+- 支持写后核对、本章检查、全文阅读、分镜参考、操作快照、用量查看，以及稿件 / 分镜导出。
+- 可将旧大纲导入画布。启用画布后，旧大纲板转为只读历史，避免同一本书出现两套剧情结构权威。
+
+正文始终保存在 `Chapter.content_text` 中；图结构保存方向与场景身份，不复制第二份已采纳正文。
+
+### NLE-ADF 3.0 自适应写作台：作者写，AI 在旁协作
+
+稿纸是另一种写作形态，也是 NLE-ADF 3.0 的主要工作现场。作者输入至少 4 字后激活辅助层，不运行整章代笔管线：
+
+| 操作 | 能力 |
+|------|------|
+| `Tab` | 唤出卡舱，获取接着写、通往就近情节、呼应前情或氛围类挂件；有幽灵草稿时采纳草稿 |
+| `Space` | 生成 stitch / continue 幽灵续写；burst / open / outline 分别由走向卡、空章点火和细纲胶囊承载 |
+| `Enter` / `Esc` | 暂留 / 丢弃幽灵草稿；丢弃后短时间内可找回 |
+| `Ctrl+Space` | 通过走向卡引导后续写作 |
+| `[[` 或 `Alt+O` | 插入细纲胶囊，把作者亲笔速记扩写到正文中 |
+| `??`（全角亦可） | 问书：查询线头、该揭内容、人物上次出场、谁知道某事、相关章节等，并附出处 |
+| `Alt+N` | 世界速记：先解析为事件草稿，作者确认后才入账 |
+| `Ctrl+Enter` | 手动沉淀，从正文提取候选实体与事件，经作者裁决后回流世界设定 |
+
+写作台还提供开章卡、章级打算与情节节拍、残句修复、选区优化、段落清脂和完稿检查。检查覆盖残句、必达情节、真相一致性、读者清单与 AI 审阅；模型不可用时会如实降级，不伪报“审阅通过”。
+
+### 世界设定：地图、时间与真相共用同一事实源
+
+- **活舆图**：在 3D 全息地形与 2D 平面之间切换，查看人物、地点、事件、关系和疆域；支持搜索、聚焦与详情抽屉。
+- **事件溯源**：以 append-only 世界事件推演任意叙事时刻的状态，包括谁在哪里、是否存活、关系与疆域变化。
+- **编年时间轴**：拖动游标、缩放视野、步进或播放事件，并将章节叙事时间与伏笔弧线放在同一时间坐标中。
+- **世界档案**：维护人物、势力、资产、地点树、时变关系、世界观与地图比例尺。
+- **真相与期待**：管理 Canon 表里真相、伏笔和读者期待；私有设定通过独立秘密通道供 AI 知晓，不直接注入公开正文语境。
+- **一致性辅助**：提供确定性事实检查、正文候选事件回流和撤销；候选经作者确认后才成为正式事实。
+- **AI 共创副驾**：可围绕当前世界对象交流、预览变更，采纳前可在地图和时间轴上查看未入账预演。
+
+世界页有数据时，写作上下文优先使用世界层；旧角色、资产和地点表仅作为无世界数据时的兼容回退。
+
+### 文风：用亲笔样本与明确底线塑造表达
+
+- **样本库**：粘贴作者原文后自动切片与场景分类；支持本书样本和跨书“我的笔迹库”，本书样本优先。
+- **笔迹指纹**：统计句长、节奏、对话、段落、标点、词汇、重复与质感密度，并提供逐章对账。
+- **负面清单**：区分提醒与硬禁，支持系统陈词库、本书禁词、替代建议与单条豁免；硬禁也只提示，绝不自动修改作者正文。
+- **写作规矩**：按书维护白描、假感官、台词抢跑等写作约束。
+- **A/B 试写**：对照无文风装载与当前文风装载的输出，可试听尚未保存的文风草稿。
+- **章级特例**：某一章可使用独立文风卡，整卡覆盖书级设置。
+- **可选 deai 小模型**：对符合条件的短幽灵草稿做去 AI 味抛光；未配置时零调用，失败或事实闸不通过时回退原文。
+
+### 对话式设定工坊
+
+世界、大纲和文风均可通过对话共创。世界页使用默认收起的右侧副驾，大纲与文风默认进入全页共创，传统手编视图仍可切换：
+
+```text
+作者交流 → AI 结构化提案 → 确定性校验 → 变更预览
+→ 作者逐项 / 整批采纳 → 单事务写入
+```
+
+AI 只产提案，不会直接修改业务数据。预览与采纳共用校验逻辑；内容已变化时会要求重新校验，避免旧提案覆盖新设定。传统手编界面仍保留。
+
+### 审读、用量与数据归属
+
+- **审读中心**：查看章节质量报告、模型成本与各生成链路用量。
+- **记忆检索**：默认组合结构化前情与词法召回；配置 Embedding 后可叠加向量增强，检索范围限制在当前章之前。
+- **本地优先**：默认数据库为 `data/velluma.db`，没有账号、分享或多人协作依赖。
+- **整书备份**：从案头导出 `.vellumabook`，包含书籍数据、世界底图与相关本地台账，可删除后按原 ID 还原。
+- **导入与导出**：支持长篇 Markdown 章节导入，以及故事画布稿件 / 分镜导出。
+
+> 本地优先不等于所有请求都离线。调用 LLM、Embedding、deai 或题材调研时，相应上下文和请求会发送到你配置的外部服务；不配置模型时不会发起模型调用。
 
 ---
 
-## 核心特性
+## 技术架构
 
-### 🌊 NLE-ADF 3.0 自适应融合写作台（前端默认主线）
+现行功能入口、模块职责、事实源与历史兼容边界见 [架构模块地图](docs/architecture-current.md)；ADF 时代的旧总览仅作历史设计追溯。
 
-作者主导写作 + AI 柔性共生：不预设拍、不跑整章管线，进章节打字即激活辅助层：
+```text
+┌────────────────────────────────────────────────────┐
+│ Electron 桌面容器                                  │
+│ Vue 3 + TypeScript + TipTap                        │
+│ 案头 / 故事画布 / 稿纸 / 大纲 / 世界 / 文风 / 审读 │
+└──────────────────────┬─────────────────────────────┘
+                       │ HTTP + SSE
+┌──────────────────────▼─────────────────────────────┐
+│ FastAPI 路由层                                     │
+│ adaptive / story-graph / world / style / setting…  │
+├────────────────────────────────────────────────────┤
+│ 业务服务层                                         │
+│ 上下文装配 · 生成与候选 · 世界推演 · 文风 · RAG    │
+│ 观测与用量 · 备份还原 · 模型厂商适配               │
+├────────────────────────────────────────────────────┤
+│ SQLAlchemy 异步 ORM + Repository                   │
+├──────────────────────┬─────────────────────────────┤
+│ SQLite（默认）       │ PostgreSQL + pgvector（可选）│
+└──────────────────────┴─────────────────────────────┘
 
-- **心跳感知挂件**：作者写作间隙后台感知，Tab 唤出卡舱（landing 落点 / toward_beat 走向 / echo 前情回响 / ambient 氛围）
-- **Space 幽灵草稿续写**：三键阶梯——Tab 采纳 · Enter 暂留 · Esc 丢弃；五模式（stitch / continue / burst / open / outline）
-- **走向卡连写**（Ctrl+Space）、**细纲胶囊**（`[[` 速记扩写）、**世界速记**（Alt+N）、**`??` 问书**（行间速查）
-- **沉淀与完稿审计**：Ctrl+Enter 手动沉淀；完稿时体检报告（读者清单 + 语义扫描 + 约束核查）
+外部服务：OpenAI 兼容 LLM / Embedding、可选 deai、可选公开题材来源
+```
 
-**核心思想**：作者永远主导，AI 只在停笔的缝隙里柔性共生。详见 `AGENTS.md`「NLE-ADF 3.0」节。
+### 关键设计
 
-### 🤖 ADF 锚驱动生成引擎（V3.2，本体保留、前端已无 UI 入口）
+- **两种写作形态，同一正文事实源**：稿纸与故事画布通过章节级写入版本与正文哈希避免互相覆盖。
+- **候选与正文隔离**：画布生成、取消或放弃不会修改章节；采纳时才在一个事务中更新正文与候选状态。
+- **同源上下文**：写作预览与真实生成共用上下文装配；故事画布复用 NLE-ADF 的装配与系统块渲染，不维护平行提示词数据链。
+- **作者采纳线**：AI 提案可以被检查和修改；进入作者正文或正式设定后，自动系统只提示，不擅自改写。
+- **可降级的记忆与模型能力**：未配置 Embedding 时使用结构化 + 词法记忆；未配置 deai 时幽灵文本保持原样。
 
-先定"终点锚"（本章高潮 + 必埋/必收的伏笔），再正向逐段写作逼近锚点，全程串行 + 双重自检：
+### 技术栈
 
-| 阶段 | 功能 | 说明 |
-|------|------|------|
-| Spine Building | 脉络骨架 | 纯算法拆分必须埋下/必须回收的钩子，推断章节在全书的卷位 |
-| Anchor Design | 锚点设计 | LLM 设计高潮强度与每个钩子的前置条件 |
-| Tier Decide | 定档 | 判定本章类型（高潮/转折/推进/过渡），映射到字数与段数 |
-| Forward Flow | 正向写作 | 逐段串行写作，每段做"去 AI 味"三道后处理 |
-| Prune | 重构剪枝 | 逐段重构去 AI 味 + 整章角色崩坏检测（无条件触发） |
-| Anchor Audit | 锚点审计 | 代码级关键词扫描 + LLM 5 维审计取并集 |
-| Refine | 条件补埋 | 审计未通过时，在情绪平淡段落内嵌补写漏掉的伏笔 |
+| 层 | 技术 |
+|----|------|
+| 桌面 | Electron 28 |
+| 前端 | Vue 3、TypeScript、Vite 5、Tailwind CSS、TipTap 2 |
+| 地图与可视化 | Leaflet、Three.js |
+| 后端 | FastAPI 0.109、Uvicorn、Pydantic 2 |
+| 数据 | SQLAlchemy 2 异步 ORM、SQLite / aiosqlite（默认）、PostgreSQL 14+ / asyncpg / pgvector（可选） |
+| 模型 | OpenAI SDK 与 OpenAI 兼容协议、可选 DashScope deai 部署 |
+| 测试 | pytest、Vitest、vue-tsc、真实 Electron 验收脚本 |
 
-**核心思想**：边走边自检，没到终点就回头补。详细架构见 `docs/generation-v3.2-adf.md`。
-
-> **已退役引擎**：Refinery 精修流水线已于 2026-09-12 整体拔除（手术原语迁 `services/text_surgery/`，读者反馈收编 `/adaptive/reader-feedback`，设计文档 `docs/generation-v4.1-refinery.md` 留档）；已废弃引擎（V3.0 Detonation / V3.1 Unified / V4.0 DualTrack / BS-ADF——2026-08-19 归档）的代码与设计文档已归档至 `backend/_deprecated/`（代码）与 `backend/_deprecated/docs/`（设计文档），不再参与运行。
-
-### 🧠 长篇记忆与状态管理
-
-- **角色状态机**：静态设定（永恒）+ 动态状态（瞬时）+ 状态历史轨迹
-- **关系图谱**：角色间关系的演化追踪
-- **RAG 记忆**：默认结构化前情 + 词法双路由召回；向量检索为专业级可选（任意 OpenAI 兼容 Embedding 服务）
-- **情节账本**：伏笔的埋设、回收、追踪，避免未来信息泄露
-- **全局资产**：道具/法宝/装备的跨章节状态连续性
-- **世界设定层**：事件溯源式世界建模（活舆图），生成上下文与世界页共用同一事实源
-
----
-
-## 技术栈
-
-### 后端
-
-| 组件 | 技术 | 版本 |
-|------|------|------|
-| 框架 | FastAPI | 0.109.0 |
-| ORM | SQLAlchemy | 2.0.25（异步） |
-| 数据库 | SQLite（默认，零配置）/ PostgreSQL + pgvector（可选专业级） | 14+（PG 路径） |
-| 驱动 | aiosqlite（默认）/ asyncpg（PG 路径） | - / 0.29.0 |
-| LLM | OpenAI SDK（OpenAI 兼容协议） | 1.10.0 |
-| Embedding | OpenAI 兼容协议（默认模型 text-embedding-v2） | - |
-| 服务器 | Uvicorn | 0.27.0 |
-| 重试 | tenacity | 8.2.3 |
-
-### 前端
-
-| 组件 | 技术 | 版本 |
-|------|------|------|
-| 框架 | Vue 3（Composition API） | ^3.4.15 |
-| 语言 | TypeScript | ^5.9.3 |
-| 构建 | Vite | ^5.0.12 |
-| 样式 | Tailwind CSS | ^3.4.1 |
-| 编辑器 | TipTap | ^2.24.0 |
-| 桌面容器 | Electron | ^28.3.3 |
+前端 `features/` 采用 `containers` 状态编排与 `presentation` 展示分层；业务 API、SSE 与底层 HTTP 分别位于 `services/api/domain`、`stream` 与 `transport`。后端按 `routes`、`services`、`repositories`、`models` 分层，生成引擎只共享底层 LLM、观测、上下文、世界与文风设施。
 
 ---
 
@@ -119,408 +152,293 @@ Velluma 是一个 AI 驱动的长篇小说写作助手**桌面应用**（Electro
 
 ### 环境要求
 
-- **Python** 3.12+
-- **Node.js** 18+
-- **数据库**：默认 **SQLite 零配置**（`data/velluma.db`，首次启动自动建库）；PostgreSQL 14+（含 pgvector 扩展）仅在显式设置 `DATABASE_URL` 走 PG 专业级路径时需要
+- Python **3.12+**
+- Node.js **18+** 与 npm
+- 默认无需数据库服务；仅 PostgreSQL 路径需要 PostgreSQL 14+ 和 pgvector
 
-### 1. 克隆仓库
+### 1. 克隆并安装依赖
+
+Windows PowerShell：
+
+```powershell
+git clone <repo-url>
+cd Velluma
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item model_config.example.json model_config.json
+cd frontend
+npm install
+cd ..
+```
+
+macOS / Linux：
 
 ```bash
 git clone <repo-url>
 cd Velluma
-```
-
-### 2. 配置
-
-**数据库**：默认无需任何配置——不设 `DATABASE_URL` 时自动使用 SQLite（`data/velluma.db`，零外部依赖）。如需切回 PostgreSQL，复制 `.env.example` 为 `.env` 并设置 `DATABASE_URL=postgresql+asyncpg://…`（需先启用 pgvector）：
-
-```bash
-cp .env.example .env
-```
-
-> 仅 PG 路径需要：
-> ```sql
-> CREATE EXTENSION IF NOT EXISTS vector;
-> ```
->
-> 存量 PostgreSQL 数据可一次性搬迁至 SQLite：`python scripts/migrate_pg_to_sqlite.py`（源库只读，行数对照 + 外键校验）。
-
-**LLM / Embedding / 代理**：复制 `model_config.example.json` 为 `model_config.json`（主配置入口，包含 API Key，已 gitignore），填入真实 API Key：
-
-```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 cp model_config.example.json model_config.json
+cd frontend && npm install && cd ..
 ```
 
-```json
-{
-  "llm": {
-    "reasoning": { "provider": "...", "api_key": "...", "model": "..." },
-    "creative":  { "provider": "...", "api_key": "...", "model": "..." }
-  },
-  "embedding": { "api_key": "...", "base_url": "", "model": "text-embedding-v2", "dimensions": 1536, "follow_llm": false },
-  "proxy":     { "enabled": false, "url": "http://127.0.0.1:4780" }
-}
-```
+### 2. 配置模型
 
-> ⚠ **API Key 全部来自 `model_config.json`，不读环境变量。** 请勿提交该文件。
+启动后打开顶栏 **「模型与 API」**，填写并测试连接：
 
-### 3. 安装依赖
+- **写作模型**（`llm.creative`）：正文、续写、挂件等生成任务。
+- **分析模型**（`llm.reasoning`）：审阅、诊断、抽取等判断任务；未完整配置时回退到写作模型。
+- **Embedding（可选）**：位于高级选项，用于向量记忆增强，不是基础使用的前提。
+- **连接预设**：独立分区，用于保存和切换模型连接。
+- **其他高级选项**：去 AI 味（deai）与网络代理；**模型价目**位于「审读 → 用量 → 价格」。
+
+也可以直接编辑项目根目录的 `model_config.json`。字段模板见 [`model_config.example.json`](model_config.example.json)，厂商能力与思考参数说明见 [`docs/model-vendor-matrix.md`](docs/model-vendor-matrix.md)。
+
+> API Key 只从 `model_config.json` 读取，不读取 `OPENAI_API_KEY`、`DASHSCOPE_API_KEY` 等环境变量。该文件已加入 `.gitignore`，请勿提交或外发。
+
+### 3. 启动桌面应用
+
+Windows：
 
 ```powershell
-# 后端
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+# 开发：后端热重载 + Vite + Electron，自动打开 DevTools
+.\scripts\dev\start-all.bat
 
-# 前端
-cd frontend
-npm install
+# 生产体验：构建前端，Electron 直接加载 dist，无 Vite
+.\scripts\prod\start-all.bat
+
+# 停止本项目启动的全部服务
+.\scripts\stop-velluma.bat
 ```
 
-### 4. 运行
-
-**推荐：桌面应用完整启动（后端 + 前端 Vite + Electron）**
-
-Windows（PowerShell）：
-
-```powershell
-.\scripts\dev\start-all.bat          # 开发调试（后端热重载 + Vite + Electron，自动开 DevTools）
-.\scripts\prod\start-all.bat         # 生产体验（npm run build 后 Electron 载入 dist）
-```
-
-macOS / Linux（bash）：
+macOS / Linux：
 
 ```bash
-./scripts/macos/dev/start-all.sh      # 开发调试（后端热重载）
-./scripts/macos/prod/start-all.sh     # 生产体验
+# 开发 / 生产体验
+./scripts/macos/dev/start-all.sh
+./scripts/macos/prod/start-all.sh
+
+# 停止全部服务
+./scripts/stop-velluma.sh
 ```
 
-**仅后端开发**
+开发启动器支持 `-Force`、`-SkipBackend`、`-SkipFrontend`、`-ElectronOnly`、`-DryRun`；macOS / Linux 对应 `--force`、`--skip-backend` 等长选项。单独启动三端、后台监控台及完整启动契约见 [`scripts/README.md`](scripts/README.md)。
 
-```powershell
-.venv\Scripts\activate
+### 4. 手动启动（可选）
+
+分别在三个终端执行：
+
+```bash
+# 终端 1：后端，项目根目录
 python backend/main.py
-```
 
-默认端口 `8002`，若被占用则自动扫描 `8002~8100`，实际端口写入 `data/port.txt`。
-
-**仅前端开发（需后端已在运行）**
-
-```bash
+# 终端 2：前端开发服务器
 cd frontend
 npm run dev
+
+# 终端 3：Electron，frontend 目录
+npm run electron:nobuild
 ```
 
-端口由启动脚本协商（起始 `5175`，最多扫描 100 个），实际端口写入 `data/frontend_port.txt`。
+默认服务地址：
+
+| 服务 | 地址 / 端口 |
+|------|-------------|
+| 后端 API | `http://127.0.0.1:8002`，占用时扫描 `8002~8100` |
+| 前端开发服务器 | `http://127.0.0.1:5175`，由启动脚本在 `5175~5285` 中协商 |
+| API 文档 | `http://127.0.0.1:8002/docs` |
+| 健康检查 | `http://127.0.0.1:8002/api/health` |
+
+实际端口分别写入 `data/port.txt` 与 `data/frontend_port.txt`。可用 `VELLUMA_PORT` 固定后端端口。
+
+### 5. 构建与打包
+
+```bash
+cd frontend
+npm run build          # 仅构建 Web 资源到 frontend/dist
+npm run electron:build # 再次构建 Web 资源并打包当前平台安装包
+```
+
+Electron Builder 配置位于 [`frontend/package.json`](frontend/package.json)，支持 Windows NSIS、macOS DMG 和 Linux AppImage，产物输出到 `frontend/dist-electron/`。项目不使用 Docker。
+
+---
+
+## 数据、配置与备份
+
+### 数据库
+
+- **默认 SQLite**：未设置 `DATABASE_URL` 时使用 `data/velluma.db`，首次启动自动建表并执行增量迁移。
+- **可选 PostgreSQL**：显式设置 `DATABASE_URL=postgresql+asyncpg://…`，用于 pgvector 向量记忆等专业级场景。
+- PostgreSQL 手动建库时需启用扩展：
+
+  ```sql
+  CREATE EXTENSION IF NOT EXISTS vector;
+  ```
+
+- 存量 PostgreSQL 数据可用 `python scripts/migrate_pg_to_sqlite.py` 一次性搬迁到 SQLite。
+
+> **注意：PostgreSQL 路径的向量维度迁移具有破坏性。** 如果 Embedding 维度与现有数据库列不一致，启动迁移可能删列重建并清空向量数据。切换模型或维度前请先备份。
+
+### 环境变量
+
+`.env` 可留空；常用覆盖项如下：
+
+| 变量 | 用途 | 默认 |
+|------|------|------|
+| `DATABASE_URL` | 显式切换 PostgreSQL | 未设置时使用 SQLite |
+| `VELLUMA_DATA_DIR` | 覆盖 SQLite 数据、端口文件等运行时数据目录 | 项目根 `data/` |
+| `VELLUMA_PORT` | 固定后端端口并跳过扫描 | 从 `8002` 起扫描 |
+| `DB_POOL_PRE_PING` | PostgreSQL 连接池预检 | Windows 关闭，其他平台开启 |
+| `VELLUMA_LOG_LEVEL` | 后端业务日志级别 | `INFO` |
+
+代理由 `model_config.json` 的 `proxy` 节配置，不读取 `PROXY_URL` 或 `DISABLE_PROXY`。启动器内部传递的 `VELLUMA_BACKEND_PORT`、`VELLUMA_FRONTEND_PORT` 等变量无需手动配置。
+
+### 备份与恢复
+
+在案头对作品执行 **备份**，会生成单个 `.vellumabook` JSON 文件；之后可通过 **还原** 恢复整书。恢复保留原始 ID，以维持正文场景标识、世界引用和画布节点之间的关联；同 ID 已存在时会拒绝覆盖。
+
+新增书籍级数据表必须同步注册到 `backend/services/book_archive/tables.py`，否则备份会静默漏表。
 
 ---
 
 ## 项目结构
 
-```
+```text
 Velluma/
-├── scripts/                  # 启动脚本（按环境/功能完全隔离：dev / prod / monitor）
-│   ├── dev/                  # 开发调试环境·Windows（后端热重载）
-│   │   ├── start-all.bat     # 一键三端（编排核心 start-all.ps1 + 控制台监控台）
-│   │   └── start-backend / start-frontend / start-electron   # 单服务前台直跑
-│   ├── prod/                 # 正式生产环境·Windows（同四入口；前端=npm run build）
-│   ├── monitor/              # 网页监控台+后台监督者（完全隔离，dev_dashboard.py 私有副本）
-│   ├── macos/                # macOS/Linux 入口（dev/ 与 prod/ 两环境，同四入口）
-│   ├── stop-velluma.bat/.ps1/.sh  # 全局一键收摊（三平台）
-│   └── make_blank_atlas.py   # 工具：世界页空白舆图 SVG 生成器（平台无关）
-├── requirements.txt          # Python 依赖
-├── model_config.example.json # LLM/Embedding/代理配置模板（复制为 model_config.json）
-├── .env.example              # 环境变量模板（复制为 .env，均可留空）
-├── AGENTS.md                 # 开发指南（架构与现状的权威说明）
-│
-├── backend/                  # FastAPI 后端
-│   ├── main.py               # 应用入口、路由注册（21 个）、CORS、SPA fallback
-│   ├── models/               # ORM 模型包（36 张表按领域分 8 个子模块）
-│   ├── database.py           # 异步引擎（SQLite 默认 / PG 可选）、启动时自动迁移
-│   ├── core/                 # config（端口扫描）、model_config、依赖注入
-│   ├── config/               # 意图引擎活件（V4.0 参数推导层已归档 _deprecated/config/）
-│   ├── routes/               # 20 个 API 路由模块（另含 chapter_generation 包）
-│   ├── schemas/              # Pydantic 模型
-│   ├── repositories/         # 数据访问层（Repository 模式）
-│   ├── services/             # 业务逻辑层
-│   │   ├── llm/              # LLM 调用、Embedding、代理、厂商能力档案
-│   │   ├── context/          # 上下文加载（settings_bundle / stitch_context / world_bridge）
-│   │   ├── generation/       # 生成服务入口（含记忆计分）
-│   │   ├── prompts/          # Prompt 模板库
-│   │   ├── rag/              # RAG 检索系统（recall 唯一入口 + 词法检索）
-│   │   ├── adaptive/         # NLE-ADF 3.0 辅助层服务（感知/意图/观测/静音学习等）
-│   │   ├── text_surgery/     # 一致性守卫手术原语（Refinery 遗产新家）
-│   │   ├── book_archive/     # 书籍备份/还原（35 表注册表）
-│   │   ├── workflows/        # 工作流（adf/ 引擎包 + 共享设施）
-│   │   ├── world/            # 世界状态服务（事件推演/写作桥/问书/读者清单）
-│   │   └── utils/            # SSE、日志、超时等工具
-│   └── ...
-│
-├── frontend/                 # Vue 3 前端 + Electron 容器
-│   ├── electron/             # Electron 主进程与 preload
-│   ├── src/
-│   │   ├── features/         # 功能模块（containers/presentation 分层）
-│   │   ├── services/api/     # API 适配（domain/stream/transport 三层）
-│   │   ├── components/       # 通用组件
-│   │   ├── composables/      # Vue 组合式函数
-│   │   ├── extensions/       # TipTap 扩展
-│   │   └── shared/           # 跨模块类型与工具
-│   ├── vite.config.js        # 端口动态协商（读 data/port.txt）
-│   └── package.json
-│
-├── data/                     # 运行时端口持久化（gitignore）
-└── logs/                     # Prompt 日志（gitignore）
+├── backend/
+│   ├── main.py                     # FastAPI 入口、路由、观测、SPA 静态服务
+│   ├── models/                     # ORM 模型包，按叙事/世界/文风/画布等领域拆分
+│   ├── database.py                 # 异步引擎与启动迁移
+│   ├── db_sqlite/                  # SQLite 方言兼容、建表与迁移
+│   ├── routes/
+│   │   ├── chapter_generation/
+│   │   │   ├── adaptive/           # NLE-ADF 3.0 自适应写作端点
+│   │   │   └── adf.py              # ADF API（引擎保留，前端无入口）
+│   │   ├── story_graph.py          # 故事画布 API
+│   │   ├── setting_chat.py         # 对话式设定工坊 API
+│   │   └── world.py / style/       # 世界与文风 API
+│   └── services/
+│       ├── adaptive/               # 感知、续写后处理、观测与静音学习
+│       ├── story_graph/            # 图结构、场景身份、候选、建议与同源装配
+│       ├── context/                # 设定加载、上下文装配与世界桥接
+│       ├── world/                  # 世界推演、问书、读者清单与写作桥
+│       ├── style/                  # 样本、指纹、负面清单与写作规矩
+│       ├── setting_chat/           # 提案协议、校验、预览与单事务采纳
+│       ├── rag/                    # 结构化 / 词法 / 向量记忆召回
+│       ├── llm/                    # 模型调用、厂商适配、Embedding 与价目
+│       ├── book_archive/           # 整书备份与还原
+│       └── workflows/              # ADF、章节优化与共享工作流设施
+├── frontend/
+│   ├── electron/                   # Electron 主进程与 preload
+│   └── src/
+│       ├── features/               # library / story-graph / workspace / world / style …
+│       ├── components/             # 通用组件
+│       ├── extensions/             # TipTap 编辑器扩展
+│       ├── services/api/           # domain / stream / transport
+│       └── shared/                 # 跨模块类型与工具
+├── scripts/
+│   ├── dev/  prod/                 # Windows 开发与生产启动器
+│   ├── macos/dev/  macos/prod/     # macOS / Linux 对称入口
+│   ├── monitor/                    # 独立后台监督者与网页监控台
+│   └── stop-velluma.*              # 全局停止脚本
+├── deai/                           # 去 AI 味小模型子项目（独立训练与契约档案）
+├── docs/                           # 现行领域档案、设计稿、路线图与事故记录
+├── data/                           # 本地数据库、端口文件与运行数据（不入库）
+└── logs/                           # 请求、生成、Prompt 与 trace 日志（不入库）
 ```
 
 ---
 
-## 生成引擎
+## 开发与验证
 
-当前保留：**NLE-ADF 3.0 自适应流（前端默认主线）** + ADF 引擎（本体保留，前端已无 UI 入口）+ 章节优化功能。Refinery 精修已于 2026-09-12 整体拔除。
-
-### NLE-ADF 3.0 自适应写作台（前端默认）
-
-作者主导写作 + AI 柔性共生：不预设拍、不跑整章管线，进章节打字即激活辅助层（心跳感知 / Space 幽灵草稿 / 走向卡连写 / 细纲胶囊扩写 / 沉淀与完稿审计 / 世界速记与情境浮卡 / `??` 问书）。编排代码：`backend/routes/chapter_generation/adaptive/`（包）+ `backend/services/context/settings_bundle.py`。详见 `AGENTS.md`「NLE-ADF 3.0」节。
-
-主要端点：`/adaptive/heartbeat`（心跳感知）、`/adaptive/stitch-ghost`（续写，SSE）、`/adaptive/settle`（手动沉淀）、`/adaptive/finish`（完稿审计）、`/adaptive/fix-sentence`（残句定点修复）、`/adaptive/spine` + `/adaptive/spine-suggest`（章级谋篇）、`/adaptive/model`（世界模型快照）。
-
-### 短篇一次性交付（原型）
-
-面向 6000–20000 字短故事：故事约定与文风试写双确认后，后台顺序逐场生成，支持取消、断点恢复、冻结文风快照和整篇检查。正文仍由单章承载，追加采用原子防覆盖；独立实现位于 `backend/services/workflows/short_story/` 与 `frontend/src/features/short-story/`，不改变 NLE-ADF 默认写作路径。
-
-### ADF 引擎（V3.2，本体保留）
-
-**编排代码**：
-- `backend/routes/chapter_generation/adf.py` — 入口路由（含 SSE）
-- `backend/services/workflows/adf/adf_workflow.py` — 工作流主类 `ADFWorkflow`
-
-**7 阶段序列**（SSE 阶段进度实时流出，正文为生成完成后切块输出）：
-
-```
-CONTEXT_ASSEMBLING → SPINE_BUILDING → ANCHOR_DESIGN → TIER_DECIDE
-→ FORWARD_FLOW → PRUNE → ANCHOR_AUDIT → (REFINE)
-```
-
-1. **CONTEXT_ASSEMBLING** — 组装上下文：角色/关系/伏笔/上一章摘要 + Canon + 世界观
-2. **SPINE_BUILDING** — 脉络骨架：纯算法拆分必埋/必收钩子
-3. **ANCHOR_DESIGN** — 锚点设计：LLM 设计高潮强度与前置条件
-4. **TIER_DECIDE** — 定档：判定本章类型，映射字数/段数
-5. **FORWARD_FLOW** — 正向逐段写作（串行，每段含去 AI 味后处理）
-6. **PRUNE** — 重构剪枝（去 AI 味 + 角色崩坏检测，无条件触发）
-7. **ANCHOR_AUDIT** — 锚点审计（代码级 + LLM 双审计取并集）
-8. **REFINE** — 条件补埋（审计未通过时，补写漏掉的伏笔）
-
-> Refinery 精修（V4.1 独立工具）已于 2026-09-12 整体拔除，设计文档 `docs/generation-v4.1-refinery.md` 留档。
-
-### API 端点
-
-- `POST /api/chapters/{id}/adaptive/*` — NLE-ADF 3.0 自适应流（前端默认，见上节端点清单）
-- `POST /api/books/{id}/short-story/runs` + `/api/short-story/runs/{id}/*` — 短篇方案、试写、生成、取消与恢复（原型）
-- `POST /api/chapters/{id}/generate-adf` — ADF 流式生成（SSE）
-- `POST /api/chapters/{id}/plan-suggestion` — 生成前章节规划建议
-- `POST /api/optimize_chapter` / `/optimize_selection` — 章节重写/局部优化（共享功能）
-- `GET /api/books/{id}/backup` / `POST /api/books/restore` — 书籍备份导出（`.vellumabook` 单 JSON 文件）与还原（原 ID 直复，2026-09-19）
-
-> 已废弃端点 `/generate`（V3.1）、`/generate-v3`（V3.0）、`/generate-chapter`（V4.0）已随引擎移除；`/generate-bsadf`、`/advance-beat`、`/stepping-run/{id}/state`、`/rerender-beat`、`/cancel-run` 已随 BS-ADF 归档移除（2026-08-19）；`/refinery/diagnose`、`/refinery/confirm` 已随 Refinery 拔除移除（2026-09-12）。
-
----
-
-## 数据模型
-
-```
-Book (书籍)
-├── Chapter (章节)
-│   ├── StoryBeat (剧情节拍) — 最小剧情单元
-│   ├── SceneIntent (场景意图) — Beat 内生成指令
-│   ├── ChapterEntity / ChapterMapLocation / ChapterAsset — 章节级关联
-├── Character (角色)
-│   ├── static_prompt (永恒设定) / dynamic_state (瞬时状态)
-│   ├── dynamic_state_history (状态历史)
-│   └── CharacterRelationship (角色关系)
-├── MapLocation (地图地点)
-├── Asset (全局资产/道具)
-├── MemoryChunk (向量记忆)
-├── PlotLedger (情节账本/伏笔)
-└── GenerationTask (异步生成任务)
-```
-
-全部 36 张表定义于 `backend/models/`（ORM 模型包，按领域分 8 个子模块；除上述核心表外，还包括世界层 `world_*` 事件溯源表族与候选池、文风族 `author_samples`/`style_cards`/`style_inbox_items`、真相面 canon/plot_ledgers 扩展列等）。
-
----
-
-## RAG 记忆检索
-
-**Embedding 走 OpenAI 兼容协议**（任意兼容服务均可接入；默认模型 `text-embedding-v2`、1536 维，`follow_llm=true` 时连接跟随文本模型槽；`base_url` 留空回退 DashScope 兼容端点，历史 Key 零迁移）。API Key 来自 `model_config.json`，**不读环境变量**。未配置 embedding 时记忆流自动走结构化前情 + 词法双路由默认流（向量层为专业级增强，三层叠加）。
-
-**检索权重参数**（查询在 `backend/repositories/memory_repository.py`，计分在 `backend/services/generation/memory_scorer.py`）：
-
-| 参数 | 含义 | 默认 |
-|------|------|------|
-| alpha | 语义相似度权重 | 0.6 |
-| beta | 时间衰减权重 | 0.2 |
-| gamma | 剧情伏笔权重 | 0.2 |
-| lambda_decay | 时间衰减系数 | 0.1 |
-
-检索范围限制在当前章节之前（`exclude_chapter_id=当前章`），避免未来信息泄露。
-
----
-
-## 配置与环境变量
-
-### model_config.json（主配置入口）
-
-LLM、Embedding、代理的实际配置来源。该文件已 gitignore，**当前工作区副本含真实 API Key，请勿提交或外发**。
-
-字段：
-- `llm.reasoning` / `llm.creative`：provider、api_key、base_url、model、enabled、effort
-- `embedding`：api_key、base_url、model、dimensions、follow_llm
-- `proxy`：enabled、url
-
-### 环境变量（.env，可选）
-
-后端代码实际读取的环境变量仅有以下 4 个（均可留空——不设 `DATABASE_URL` 即默认 SQLite，开箱即用）：
-
-| 变量 | 说明 | 默认值 |
-|------|------|--------|
-| `DATABASE_URL` | 显式指定 PostgreSQL 连接串（切回 PG 专业级路径） | 无（不设即默认 SQLite `data/velluma.db`） |
-| `VELLUMA_DATA_DIR` | SQLite 数据目录（打包/便携场景） | 项目根 `data/` |
-| `DB_POOL_PRE_PING` | 连接池预检（仅 PG 路径） | Windows=false / 其他=true |
-| `VELLUMA_PORT` | 指定后端端口（跳过扫描） | 无（默认 8002 起扫描） |
-
-> 实际代理配置由 `model_config.json` 的 `proxy` 节决定，不读环境变量。
-
-> ⚠ **以下变量在代码中不存在，任何文档提及均已过时**：
-> - `AGENTIC_BEAT_CONCURRENCY` / `AGENTIC_FORCE_FAST_MODE`（原双轨引擎的概念，该引擎已废弃归档）
-> - `DASHSCOPE_API_KEY` / `OPENAI_API_KEY`（Key 全部来自 `model_config.json`）
-
-> 启动脚本（`scripts/dev/start-all.ps1` / `scripts/prod/start-all.ps1` / `scripts/macos/{dev,prod}/start-all.sh`）会为 Electron 进程设置 `VELLUMA_BACKEND_PORT` / `VELLUMA_FRONTEND_PORT` / `VELLUMA_SERVICES_READY`，属进程内传递，无需用户配置。生产模式下额外设置 `NODE_ENV=production`，让 `main.cjs` 载入 `dist/index.html` 而非 Vite dev server。
-
----
-
-## 常用命令
-
-### 桌面应用启动
-
-```powershell
-# Windows（scripts/dev 与 scripts/prod 各含 backend / frontend / electron / all 四入口）
-.\scripts\dev\start-all.bat       # 开发调试（后端热重载 + Vite + Electron）
-.\scripts\dev\start-backend.bat   # 单独后端（frontend / electron 同款单飞脚本）
-.\scripts\prod\start-all.bat      # 生产体验（npm run build + 载入 dist）
-
-# 常用参数（透传给编排核心 start-all.ps1 / start-all.sh）
-.\scripts\dev\start-all.bat -Force             # 强制清理端口冲突后启动
-.\scripts\dev\start-all.bat -SkipBackend       # 跳过后端（假设已运行）
-.\scripts\dev\start-all.ps1 -DryRun            # 仅打印将执行的命令，不启动进程
-.\scripts\stop-velluma.bat                     # 全局一键收摊（dev/prod/monitor 通用）
-
-# macOS / Linux
-./scripts/macos/dev/start-all.sh       # 开发调试（后端热重载）
-./scripts/macos/prod/start-all.sh      # 生产体验
-./scripts/macos/dev/start-all.sh --force --skip-backend   # 参数用长选项风格
-```
-
-### 后端
-
-```powershell
-.venv\Scripts\activate
-python backend/main.py    # 启动开发服务器
-```
-
-### 前端
+### 常用命令
 
 ```bash
+# 后端测试（必须排除归档引擎）
+python -m pytest backend --ignore=backend/_deprecated -q
+
+# 前端测试、类型检查与生产构建
 cd frontend
-npm run dev          # 启动 Vite 开发服务器
-npm run typecheck    # TypeScript 类型检查
-npm run build        # 生产构建
-npm run preview      # 预览构建产物
+npm run test
+npm run typecheck
+npm run build
+
+# 启动器跨端契约检查（在仓库根目录）
+cd ..
+python scripts/check_launcher_contract.py
 ```
 
-### Electron（在 frontend 目录下）
-
-```bash
-npm run electron:dev     # 构建前端后启动 Electron
-npm run electron:build   # 打包安装包（electron-builder）
-```
-
-### 桌面应用打包
-
-```bash
-cd frontend
-npm run build           # 构建前端
-npm run electron:build  # 打包 Electron 安装包
-```
-
-### 服务地址
-
-| 服务 | URL |
-|------|------|
-| 后端 API | http://127.0.0.1:8002 |
-| 前端 Dev | http://127.0.0.1:5175 |
-| API 文档 | http://127.0.0.1:8002/docs |
-| 健康检查 | http://127.0.0.1:8002/api/health |
-
-> 端口为协商值：后端 8002~8100 扫描，前端 5175~5285 扫描，实际端口见 `data/port.txt` 与 `data/frontend_port.txt`。
-
----
-
-## 调试指南
-
-### 后端
-
-- 健康检查：`curl http://127.0.0.1:8002/api/health`
-- Prompt 日志：`logs/prompt_log_*.json`（由 `services/utils/prompt_logger.py` 生成）
-- Windows asyncio 无害连接错误已在 `main.py` 注册静默处理器
-
-### 前端
-
-- 浏览器开发者工具 + Vue DevTools
-- Vite 代理层：后端不可用时返回 503 + `retryable: true`，30 秒请求超时
-- Electron 层：启动时 HTTP 健康检查重试（最多 5 次），加载 URL 失败自动重试（最多 10 次）
-
-### 数据库
-
-- **自动迁移**：启动时 `database.py` 的 `init_db()` 自动检查并添加缺失列（非 Alembic）
-- **向量维度迁移（破坏性）**：若 `model_config.json` 的 embedding 维度与数据库现有列不匹配，会**删列重建**（清空全部向量数据）。切换 embedding 模型/维度前务必备份。
-
----
-
-## 常见问题
-
-### 端口被占用
+Windows 后端全量测试推荐显式使用虚拟环境解释器：
 
 ```powershell
-# Windows：查看占用
-Get-NetTCPConnection -LocalPort 8002
-Get-NetTCPConnection -LocalPort 5175
-
-# 强制清理后启动
-.\scripts\dev\start-all.bat -Force
+.\.venv\Scripts\python.exe -m pytest backend --ignore=backend/_deprecated -q
 ```
 
-```bash
-# macOS / Linux：查看占用
-lsof -nP -iTCP:8002 -sTCP:LISTEN
-lsof -nP -iTCP:5175 -sTCP:LISTEN
+前端 Vitest 只收集 `src/**/__tests__/**` 中的测试。当前测试基线、目录约定、勿删清单和 Electron 验收说明统一维护在 [`docs/testing-guide.md`](docs/testing-guide.md)，本 README 不复制易过期的用例数量。
 
-# 强制清理后启动
-./scripts/macos/dev/start-all.sh --force
-```
+### 调试入口
 
-### 前端连接失败
+- **请求日志**：控制台或 `logs/dev_backend.log` 中的 `[REQ]`、`[LLM]`、`[HTTP]` 行；响应带 `X-Request-ID`。
+- **生成追踪**：`logs/trace_{run_id}.jsonl`；自适应写作按章写入 `logs/trace_adaptive_{chapter_id}.jsonl`。
+- **Prompt 日志**：`logs/prompt_log_*.json`。
+- **启动日志**：`logs/dev_backend.log`、`dev_vite.log`、`dev_electron.log`、`dev_sys.log`。
+- **详细业务日志**：设置 `VELLUMA_LOG_LEVEL=DEBUG` 后重启后端。
 
-Electron 会自动重试连接（最多 10 次）。若仍失败：
-1. 检查后端：`curl http://127.0.0.1:8002/api/health`
-2. 检查前端：`curl http://127.0.0.1:5175`
+### 常见问题
 
-### 虚拟环境找不到
+**前端无法连接后端**
 
-确保项目根目录有 `.venv\Scripts\python.exe` 或 `venv\Scripts\python.exe`。
+先访问 `/api/health`，再核对 `data/port.txt` 与 `data/frontend_port.txt`。若端口被旧实例占用，Windows 可用 `.\scripts\dev\start-all.bat -Force`，macOS / Linux 可用 `./scripts/macos/dev/start-all.sh --force`。
+
+**模型未配置或连接失败**
+
+在「模型与 API」中分别检查写作 / 分析模型的模型名、服务地址和 Key，并重新运行连接测试。模型配置变更后若测试状态显示“已变更待重测”，不能视为连接已通过。
+
+**切换作品或工作形态后正文冲突**
+
+不要同时用多个实例编辑同一章。稿纸与画布已有写入版本和正文哈希保护；遇到冲突时保留当前库内版本，再基于最新正文重新生成或保存，不要强行覆盖。
+
+**部署到非本机环境**
+
+当前 CORS 配置允许任意来源并允许凭据，适合本地开发，不应原样暴露到公网。部署前必须收紧允许来源，并另行评估认证、TLS 与模型 Key 保护。
 
 ---
+
+## 当前引擎与兼容状态
+
+| 能力 | 当前状态 |
+|------|----------|
+| **NLE-ADF 3.0** | 前端默认且唯一的自适应写作路径 |
+| **故事画布** | 现役完整创作工作区，支持长篇与短篇 |
+| **选区优化 / 段落清脂** | 现役共享能力 |
+| **章节重写** | `/optimize_chapter` 后端 API 保留，前端无入口 |
+| **ADF V3.2** | 引擎与 `/generate-adf` API 保留，前端已无 UI 入口 |
+| **旧短篇一次性交付原型** | 前端已退役；后端仅为历史数据与备份兼容保留，不应重新接回 UI |
+| **BS-ADF / Refinery / V3.0 Detonation / V3.1 Unified / V4.0 DualTrack** | 已归档或拔除，不属于现行产品路径；归档位于 `backend/_deprecated/` |
+
+开发时应以代码与现行领域档案为准，不要把 `docs/architecture-overview.md` 等已标注历史快照的文档当作当前架构说明。
+
+---
+
+## 文档导航
+
+- [`AGENTS.md`](AGENTS.md)：全局开发契约、架构速查与领域档案索引
+- [`docs/agent/nle-adf.md`](docs/agent/nle-adf.md)：自适应写作台完整契约
+- [`docs/agent/story-graph.md`](docs/agent/story-graph.md)：故事画布、候选与正文归属
+- [`docs/agent/world.md`](docs/agent/world.md)：世界事件、地图、时间轴与真相层
+- [`docs/agent/style.md`](docs/agent/style.md)：文风样本、指纹、负面清单与试写
+- [`docs/agent/setting-chat.md`](docs/agent/setting-chat.md)：对话提案、校验与采纳协议
+- [`docs/agent/topic-inspiration.md`](docs/agent/topic-inspiration.md)：创建前题材调研与来源边界
+- [`docs/deai-integration.md`](docs/deai-integration.md)：deai 宿主集成
+- [`docs/testing-guide.md`](docs/testing-guide.md)：测试运行与维护规范
+- [`docs/iteration-roadmap.md`](docs/iteration-roadmap.md)：产品演进路线图
 
 ## 许可证
 
-本项目**源码公开**，采用 [PolyForm Shield License 1.0.0](LICENSE)：可以自由阅读、运行、修改，用它写自己的小说（含商业出版）不受限制；**唯一禁止**的是把本项目或其修改版做成与作者竞争的产品或服务。授权范围、常见问题与商用许可联系方式见 [LICENSING.md](LICENSING.md)。
+本项目**源码可见**，采用 [PolyForm Shield License 1.0.0](LICENSE)。你可以阅读、运行、修改并用它创作自己的小说（包括商业出版）；不得将本项目或其修改版作为与项目方竞争的产品或服务提供。Shield 不是 OSI 认可的开源许可证。
+
+授权范围、竞品限制与商业许可说明见 [`LICENSING.md`](LICENSING.md)。
 
 Copyright (C) 2026 Velluma Project Contributors.

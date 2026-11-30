@@ -183,3 +183,4 @@ python scripts/check_launcher_contract.py     # 一致退 0，漂移退 1（CI �
 - `eval_selector_recall.py`：知识平面选择器 recall/precision 金标准评测，世界内核 B0.3 验收工具。
 - `migrate_to_intents.py`：旧源 → world_intents 幂等复制，世界内核 B2 迁移工具。
 - `gui_test_seed.py` / `smoke_book_backup.py`：GUI 测试种子 / 书备份冒烟（配合各自测试轮）。
+- `check_architecture_contract.py`：架构防回潮 CI 阻断检查（已删文件/归档 import/字面量 `__all__`/presentation 分层/backend 打包过滤/现行模块地图）；与启动器契约互补，不重算全量可达图。
