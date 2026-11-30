@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: PolyForm-Shield-1.0.0
+# Copyright (C) 2026 Velluma Contributors
+# ---------------------------------------------------------------------------
+# CI 专用依赖锁定（仅用于 backend-tests job，不影响生产/本地开发）
+# ---------------------------------------------------------------------------
+# 背景：requirements.txt 钉死的版本是历史快照，其中 pydantic==2.5.3 /
+# pydantic-settings==2.1.0 / asyncpg==0.29.0 / sqlalchemy==2.0.25 在 Python
+# 3.13（.python-version 与 CI 同款）上没有 wheel 或不兼容；fastapi==0.109.0
+# 拉来的老 starlette 又与 httpx 0.28 的 TestClient 不兼容。本文件固定为本地
+# 全量实测 2153 passed 的版本组合，CI 一次安装，避免逐个 pip 覆盖的脆弱性。
+#
+# 维护纪律：升级生产依赖时，若本地 venv 全量测试通过的版本发生变化，同步更新
+# 本文件；不要把这里当成生产依赖事实源（那是 requirements.txt）。
+# ---------------------------------------------------------------------------
+fastapi==0.135.1
+uvicorn[standard]==0.42.0
+sqlalchemy[asyncio]==2.0.48
+asyncpg==0.31.0
+aiosqlite==0.22.1
+pgvector==0.4.2
+pydantic==2.12.5
+pydantic-settings==2.13.1
+openai==2.29.0
+httpx==0.28.1
+python-dotenv==1.0.1
+tenacity==9.1.4
+python-multipart==0.0.22
+jieba==0.42.1
+
+# 测试运行器（requirements.txt 不含，CI 独占）
+pytest
+pytest-asyncio

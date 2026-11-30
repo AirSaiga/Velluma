@@ -124,7 +124,7 @@ npm run typecheck     # vue-tsc --noEmit
 - **shell 里跑 vue-tsc 输出须重定向**（管道/后台），否则长输出可能挂起终端。
 - **bash 的 cwd 跨调用持久化**：`cd frontend` 之后下一条命令已在 frontend 里，再 `cd frontend` 会失败；跑 git diff 见空前先 `pwd` 自查。
 - vitest 是 **node 环境无 jsdom**：需要 DOM/window 的用例用 `vi.stubGlobal`（见 §4）。
-- CI（`.github/workflows/ci.yml`）现为三 job 全阻断：`backend-check`（py_compile + 启动契约 + 架构契约 + 非阻断 SPDX 统计）、`backend-tests`（pytest 全量）、`frontend-check`（vue-tsc + vitest 全量）。后端测试 job 用 `sed` 先把 `requirements.txt` 里四个 Python 3.13 不兼容的版本（`pydantic` / `pydantic-settings` / `asyncpg` / `sqlalchemy`）替换成本地实测通过的组合再一次性安装——**必须先替换再装**，"先装 requirements 再覆盖"会在 pydantic-core 编译阶段就失败。前端固定 Node 22（测试桩依赖其原生 `CustomEvent`/`EventTarget`，Node 18 报 `ReferenceError`）。`backend-check` 不装依赖，不要开 pip cache，否则 post 阶段因缓存目录不存在而失败。生产依赖锁定不在 CI 改动。改 CI 加测试步骤时同步更新本表。
+- CI（`.github/workflows/ci.yml`）现为三 job 全阻断：`backend-check`（py_compile + 启动契约 + 架构契约 + 非阻断 SPDX 统计）、`backend-tests`（pytest 全量）、`frontend-check`（vue-tsc + vitest 全量）。后端测试 job 用 **`requirements-ci.txt`**（本地全量 2153 passed 的版本锁定，见该文件头说明）一次安装 `requirements.txt` 的历史钉死版本在 Python 3.13 上装不上/不兼容：pydantic-core 编译失败、SQLAlchemy TypingOnly 断言、老 starlette + httpx 0.28 的 `TestClient(app=)` 报 `unexpected keyword argument 'app'`；逐个 sed 覆盖会因遗漏而脆弱。跑测试前从 `model_config.example.json` 复制占位 `model_config.json`（语义匹配测试读配置，该文件已 gitignore）。前端固定 Node 22（测试桩依赖其原生 `CustomEvent`/`EventTarget`，Node 18 报 `ReferenceError`）。`backend-check` 不装依赖，不要开 pip cache，否则 post 阶段因缓存目录不存在而失败。生产依赖事实源仍是 `requirements.txt`，CI 文件不反向影响它。改 CI 加测试步骤时同步更新本表与 `requirements-ci.txt`。
 - **源码文本断言须行尾无关**：CI checkout 为 LF、Windows 工作区（`core.autocrlf=true`）为 CRLF。测试中读源码做 `toContain` 时不可把跨行 `\n` 硬编码进字符串，改用 `toMatch(/...\s+.../)`；否则本地绿、CI 红（`worldChronicle` / `canvasEntry` 曾踩）。
 
 ## 3. 改码后测试更新纪律（核心）
