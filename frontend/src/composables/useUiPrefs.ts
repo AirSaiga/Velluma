@@ -61,7 +61,3 @@ export function saveUiPrefs(prefs: UiPrefs) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
 }
 
-export function resetUiPrefs() {
-  localStorage.removeItem(STORAGE_KEY)
-}
-

@@ -11,6 +11,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { ExpansionBeat, StoryNode } from '../../../services/api/domain/storyGraph.api'
 import { BEAT_KIND_LABELS } from '../engine/graph'
+import { stepProgressNote, type ProgressionView } from '../engine/progression'
 
 const props = defineProps<{
   scene: StoryNode
@@ -26,9 +27,14 @@ const props = defineProps<{
   detailTarget?: string
   /** 中央聚焦版由正文区提供唯一主行动；独立使用时可保留展开区写入口。 */
   showPrimary?: boolean
+  /** 步骤进度视图（accepted 前缀 / 当前步 / 候选占用 / 三种生成可用性） */
+  progression?: ProgressionView | null
 }>()
 const emit = defineEmits<{
   (e: 'write', beats?: ExpansionBeat[]): void
+  (e: 'write-step'): void
+  (e: 'accept-beat'): void
+  (e: 'reset-progress'): void
   (e: 'expand-ai'): void
   (e: 'keep-expansion'): void
   (e: 'dismiss-expansion'): void
@@ -60,6 +66,11 @@ const expansionList = computed(() => props.expansion ?? [])
 const showExpansion = computed(() => expansionList.value.length > 0 || !!props.expansionMajorTurn?.found)
 const hasLiveExpansion = computed(() => showExpansion.value && !props.expansionStale && expansionList.value.length > 0)
 const hasBothSources = computed(() => hasLiveExpansion.value && props.beats.length > 0)
+const expansionActionLabel = computed(() => {
+  if (props.busyExpand) return 'AI 正在拆步骤…'
+  if (props.progression?.hasProgress) return '让 AI 重新规划剩余步骤'
+  return (props.beats.length || showExpansion.value) ? '让 AI 把这一场重新拆成几步' : '让 AI 把这一场拆成几步'
+})
 const railSource = computed<RailSource>(() => {
   if (selectedSource.value === 'expansion' && hasLiveExpansion.value) return 'expansion'
   if (props.beats.length) return 'beats'
@@ -76,6 +87,36 @@ const railItems = computed<RailItem[]>(() => {
   }))
 })
 const selectedItem = computed(() => railItems.value.find((item) => item.key === selectedKey.value) ?? null)
+const progressSteps = computed(() => props.progression?.steps ?? [])
+/** 纵向列表：approved 步骤带进度状态；作者保留为建议的内部节点仍列出（建议，不计进度）。 */
+const progressRows = computed(() => {
+  const rows = progressSteps.value.slice()
+  const known = new Set(rows.map((r) => r.beat.id))
+  let index = rows.length
+  for (const beat of props.beats) {
+    if (beat.kind !== 'beat' || known.has(beat.id) || beat.direction_state !== 'proposed') continue
+    rows.push({ beat, index, status: 'suggested', label: '建议', current: false, locked: false })
+    index += 1
+  }
+  return rows
+})
+const showProgressionList = computed(() =>
+  !!props.progression && railSource.value === 'beats' && progressRows.value.length > 0,
+)
+function stepStateOf(key: string) {
+  return progressSteps.value.find((s) => s.beat.id === key) ?? null
+}
+function isLockedItem(item: RailItem | null): boolean {
+  if (!item || item.source !== 'beats') return false
+  return !!stepStateOf(item.key)?.locked
+}
+const LOCK_HINT = '这一步已经写入进度：可以修改后续步骤，或在正文里直接修改'
+
+/** 整场写入被阻断的原因：推进区已经用同一句解释过就不再重复（有草稿没处理 / 章节顺序 / 前面的场没写等）。 */
+const repeatsProgressHint = computed(() => {
+  if (!props.writeHint) return false
+  return props.writeHint === props.progression?.stepHint || props.writeHint === props.progression?.remainingHint
+})
 
 function kindLabel(b: StoryNode | ExpansionBeat) {
   const k = (b as StoryNode).beat_kind ?? (b as ExpansionBeat).kind
@@ -136,6 +177,7 @@ function requestExpansion() {
 }
 
 function startEdit(key: string, b: StoryNode | ExpansionBeat | null) {
+  if (key !== 'new' && stepStateOf(key)?.locked) return
   if (key === 'new') {
     selectedKey.value = null
     selectedSource.value = 'beats'
@@ -198,6 +240,7 @@ function removeExpansion(i: number) {
 }
 
 function removeBeat(id: string) {
+  if (stepStateOf(id)?.locked) return
   emit('remove-beat', id)
   if (selectedKey.value === id) selectedKey.value = null
   if (editingKey.value === id) editingKey.value = null
@@ -212,9 +255,9 @@ watch(railItems, (items) => {
 <template>
   <section class="sg-beats-panel" aria-label="这一场的内部展开">
     <header class="sg-beats-panel__head">
-      <strong>提纲</strong>
-      <button type="button" class="sg-link" :disabled="busyExpand || busy" @click="requestExpansion">
-        {{ busyExpand ? 'AI 正在拆步骤…' : (beats.length || showExpansion ? '让 AI 把这一场重新拆成几步' : '让 AI 把这一场拆成几步') }}
+      <strong>{{ progression ? '推进' : '提纲' }}</strong>
+      <button type="button" class="sg-link" :disabled="busyExpand || busy || progression?.allDone" :title="progression?.allDone ? '全部步骤已写：可以另加一步，或直接在正文里修改' : ''" @click="requestExpansion">
+        {{ expansionActionLabel }}
       </button>
     </header>
 
@@ -246,10 +289,47 @@ watch(railItems, (items) => {
       <span>{{ railSource === 'expansion' ? 'AI 临时展开' : '已写入步骤' }}</span>
       <span v-if="railSource === 'expansion' && editedExpansion.size">含改过的步骤</span>
     </div>
-    <p v-if="!railItems.length && !showExpansion" class="sg-beats-panel__empty">还没有内部步骤。可以让 AI 把这一场拆成几步，也可以自己加一步；不拆步骤也能直接写正文。</p>
+    <p v-if="!railItems.length && !showExpansion" class="sg-beats-panel__empty">还没有步骤。可让 AI 拆步或自己添加；也可直接写完整场。</p>
 
-    <!-- 默认唯一的一行步骤导轨；来源切换只替换数据，不渲染第二组列表。 -->
-    <ol class="sg-beat-rail" :aria-label="railSource === 'expansion' ? 'AI 临时展开步骤' : '这一场已写入的内部步骤'">
+    <!-- 有步骤进度时用纵向列表：序号 + 标题 + 已写 / 当前步 / 草稿待处理 / 未写 / 需复核 -->
+    <ol v-if="showProgressionList" class="sg-beat-list" aria-label="这一场已写入的内部步骤">
+      <li v-for="s in progressRows" :key="s.beat.id">
+        <button
+          type="button"
+          class="sg-beat-row"
+          :class="{
+            'sg-beat-row--current': s.current,
+            'sg-beat-row--written': s.status === 'written',
+            'sg-beat-row--pending': s.status === 'pending' || s.status === 'generating',
+            'sg-beat-row--review': s.status === 'needs_review',
+            'sg-beat-row--active': selectedKey === s.beat.id,
+          }"
+          :aria-pressed="selectedKey === s.beat.id"
+          :aria-expanded="selectedKey === s.beat.id"
+          :data-beat-id="s.beat.id"
+          :data-step-status="s.status"
+          :title="selectedKey === s.beat.id ? '收起这一步' : '展开这一步'"
+          @click="toggleBeat({ key: s.beat.id, index: s.index, source: 'beats', beat: s.beat })"
+        >
+          <span class="sg-beat-row__no">{{ String(s.index + 1).padStart(2, '0') }}</span>
+          <span class="sg-beat-row__title">{{ s.beat.title }}</span>
+          <span class="sg-beat-row__status">{{ s.label }}</span>
+        </button>
+      </li>
+      <li v-if="!editingKey">
+        <button
+          type="button"
+          class="sg-beat-row sg-beat-row--add"
+          aria-label="+ 加一步必须出现的动作或反应"
+          title="加一步必须出现的动作或反应"
+          :disabled="busy || scene.direction_state !== 'approved'"
+          @click="startEdit('new', null)"
+        >+ 加一步</button>
+      </li>
+    </ol>
+
+    <!-- AI 临时展开仍用原有单行导轨；两组来源不会同时平铺 -->
+    <ol v-else class="sg-beat-rail" :aria-label="railSource === 'expansion' ? 'AI 临时展开步骤' : '这一场已写入的内部步骤'">
       <li v-for="item in railItems" :key="item.key" class="sg-beat-rail__item">
         <button
           type="button"
@@ -277,6 +357,29 @@ watch(railItems, (items) => {
       </li>
     </ol>
 
+    <!-- 推进区：只写当前步 / 亲笔确认当前步 / 进度不可信时显式修复（不自动清空、不跳步） -->
+    <div v-if="progression" class="sg-beat-progress">
+      <template v-if="progression.hasProgress && !progression.trusted">
+        <p class="sg-beat-progress__warn" role="alert">
+          正文与步骤进度需要重新确认：正文里找不到这一场唯一且非空的场景块。系统不会自动清空步骤状态。
+        </p>
+        <button type="button" class="btn-secondary btn-ghost" :disabled="busy" @click="emit('reset-progress')">重新核对步骤进度</button>
+      </template>
+      <template v-else-if="progression.current">
+        <div class="sg-beat-progress__tools">
+          <button v-if="showPrimary !== false" type="button" class="btn-primary btn-primary-instrument" :disabled="!progression.canWriteStep || busy" :title="progression.stepHint" @click="emit('write-step')">
+            {{ progression.canWriteStep ? '让 AI 写这一步' : '让 AI 写这一步（暂不可用）' }}
+          </button>
+          <button type="button" class="btn-secondary btn-ghost" :disabled="!progression.canAcceptBeat || busy" :title="progression.acceptHint" @click="emit('accept-beat')">这一步我已亲笔写好</button>
+        </div>
+        <p class="sg-beat-progress__hint">
+          {{ progression.canWriteStep ? `当前第 ${progression.currentNumber} 步，共 ${progression.total} 步。` : progression.stepHint }}
+          <template v-if="progression.canAcceptBeat">{{ stepProgressNote() }}。</template>
+        </p>
+      </template>
+      <p v-else-if="progression.allDone" class="sg-beat-progress__hint">全部步骤已写；下一步由你决定，不会自动写下一场。</p>
+    </div>
+
     <!-- disabled 时详情留在导轨下；有 selector 时同一份详情 / 编辑表送往固定提纲。 -->
     <Teleport v-if="selectedItem || editingKey === 'new'" :to="detailTarget" :disabled="!detailTarget">
       <section class="sg-beat-detail-host" aria-label="内部步骤详情与编辑">
@@ -286,26 +389,38 @@ watch(railItems, (items) => {
             <div class="sg-beat-detail__copy">
               <div class="sg-beat-detail__title-row">
                 <strong>{{ selectedItem.beat.title }}</strong>
-                <span class="sg-beat-detail__kind">{{ kindLabel(selectedItem.beat) }}</span>
+                <span class="sg-beat-detail__tags">
+                  <span class="sg-beat-detail__kind">{{ kindLabel(selectedItem.beat) }}</span>
+                  <span v-if="stepStateOf(selectedItem.key)" class="sg-beat-detail__status" :data-step-status="stepStateOf(selectedItem.key)?.status">{{ stepStateOf(selectedItem.key)?.label }}</span>
+                </span>
               </div>
-              <p :class="{ 'sg-beat-detail__summary--empty': !selectedItem.beat.summary }">
-                {{ selectedItem.beat.summary || '没有补充说明。' }}
-              </p>
             </div>
+            <button type="button" class="sg-beat-detail__icon sg-beat-detail__close" title="收起这一步" aria-label="收起这一步" @click="closeDetail">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 10 4.5-4 4.5 4" /></svg>
+            </button>
             <span class="sg-beat-detail__tools">
               <template v-if="selectedItem.source === 'expansion'">
                 <button type="button" class="sg-link" title="修改这一步" :disabled="editingKey === selectedItem.key" @click="startEdit(selectedItem.key, selectedItem.beat)">改</button>
-                <button type="button" class="sg-beat-detail__x" title="去掉这一步" @click="removeExpansion(selectedItem.index)">×</button>
+                <button type="button" class="sg-link" title="去掉这一步" @click="removeExpansion(selectedItem.index)">去掉</button>
               </template>
               <template v-else>
-                <button type="button" class="sg-link" :disabled="selectedItem.index === 0 || busy" title="往前移" @click="emit('move-beat', selectedItem.key, -1)">‹</button>
-                <button type="button" class="sg-link" :disabled="selectedItem.index === beats.length - 1 || busy" title="往后移" @click="emit('move-beat', selectedItem.key, 1)">›</button>
-                <button type="button" class="sg-link" title="修改这一步" :disabled="editingKey === selectedItem.key" @click="startEdit(selectedItem.key, selectedItem.beat)">改</button>
-                <button type="button" class="sg-link" title="去掉这一步" :disabled="busy" @click="removeBeat(selectedItem.key)">去掉</button>
+                <span v-if="beats.length > 1" class="sg-beat-detail__reorder" role="group" aria-label="调整步骤顺序">
+                  <button type="button" class="sg-beat-detail__icon" aria-label="往前移" :disabled="selectedItem.index === 0 || busy || isLockedItem(selectedItem)" :title="isLockedItem(selectedItem) ? LOCK_HINT : '往前移'" @click="emit('move-beat', selectedItem.key, -1)">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5v-9m-4 4 4-4 4 4" /></svg>
+                  </button>
+                  <button type="button" class="sg-beat-detail__icon" aria-label="往后移" :disabled="selectedItem.index === beats.length - 1 || busy || isLockedItem(selectedItem)" :title="isLockedItem(selectedItem) ? LOCK_HINT : '往后移'" @click="emit('move-beat', selectedItem.key, 1)">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9m-4-4 4 4 4-4" /></svg>
+                  </button>
+                </span>
+                <button type="button" class="sg-link" :disabled="editingKey === selectedItem.key || isLockedItem(selectedItem)" :title="isLockedItem(selectedItem) ? LOCK_HINT : '修改这一步'" @click="startEdit(selectedItem.key, selectedItem.beat)">改</button>
+                <button type="button" class="sg-link" :disabled="busy || isLockedItem(selectedItem)" :title="isLockedItem(selectedItem) ? LOCK_HINT : '去掉这一步'" @click="removeBeat(selectedItem.key)">去掉</button>
               </template>
-              <button type="button" class="sg-link sg-beat-detail__close" @click="closeDetail">收起</button>
             </span>
           </header>
+
+          <p class="sg-beat-detail__summary" :class="{ 'sg-beat-detail__summary--empty': !selectedItem.beat.summary }">
+            {{ selectedItem.beat.summary || '没有补充说明。' }}
+          </p>
 
           <!-- 两个分支互斥，同时保留 AI / 已写入步骤原有的动作与画面折叠。 -->
           <details v-if="selectedItem.source === 'expansion' && hasVisual(selectedItem.beat)" class="sg-beat-detail__visual">
@@ -350,7 +465,8 @@ watch(railItems, (items) => {
       </section>
     </Teleport>
 
-    <p v-if="writeHint && !canWrite" class="sg-beats-panel__hint">{{ writeHint }}</p>
+    <!-- 写这一场的原因只在推进区没有同一句话时补在底部，避免同一句阻断原因上下各来一遍 -->
+    <p v-if="writeHint && !canWrite && !repeatsProgressHint" class="sg-beats-panel__hint">{{ writeHint }}</p>
     <div v-if="showPrimary !== false" class="sg-beats-panel__primary">
       <button type="button" class="btn-primary btn-primary-instrument" :disabled="!canWrite || busy || expansionMajorTurn?.found" :title="expansionMajorTurn?.found ? '展开里有重大转折，先在方向里确认' : writeHint" @click="emit('write', showExpansion && !expansionStale ? expansionList : undefined)">
         写这一场
@@ -363,8 +479,9 @@ watch(railItems, (items) => {
 <style scoped>
 .sg-beats-panel { display: flex; flex-direction: column; gap: var(--space-2); }
 .sg-beats-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
-.sg-beats-panel__head strong { font-size: var(--text-sm); }
+.sg-beats-panel__head strong { font-size: var(--text-md); font-weight: 600; letter-spacing: .01em; }
 .sg-beats-panel__head p, .sg-beats-panel__empty, .sg-beats-panel__hint, .muted { margin: 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.6; }
+.sg-beats-panel__empty { padding: 12px; border: 1px dashed var(--line); border-radius: var(--radius-sm); background: var(--surface-well); line-height: 1.7; }
 .sg-beats-panel__expansion { padding: var(--space-2) var(--space-3); border: 1px dashed var(--mint-line); border-radius: var(--radius-md); background: var(--mint-bg); display: flex; flex-direction: column; gap: var(--space-1); }
 .sg-beats-panel__exp-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: var(--text-xs); color: var(--mint-ink); }
 .sg-beats-panel__major { margin: 0; font-size: var(--text-xs); color: var(--warn); }
@@ -374,6 +491,44 @@ watch(railItems, (items) => {
 .sg-beat-source button { padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-card); color: var(--text-secondary); font: inherit; cursor: pointer; }
 .sg-beat-source button[aria-pressed='true'] { border-color: var(--accent-400); background: var(--mint-bg); color: var(--accent-600); }
 .sg-beat-rail__caption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: -4px; color: var(--text-muted); font-size: var(--text-xs); }
+/* 逐步列表（有进度时）：纵向、两位序号、状态文字；当前步高亮，accepted 只在详情里锁操作 */
+.sg-beat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.sg-beat-list > li { min-width: 0; }
+.sg-beat-list > li + li { border-top: 1px solid var(--line-faint); }
+.sg-beat-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.sg-beat-row:hover:not(:disabled) { background: var(--surface-well); color: var(--text-primary); }
+.sg-beat-row--active { border-color: var(--accent-400); background: var(--mint-bg); color: var(--accent-600); }
+.sg-beat-row--current { color: var(--accent-600); font-weight: 600; }
+.sg-beat-row--current .sg-beat-row__status { color: var(--accent-600); }
+.sg-beat-row--written { color: var(--text-secondary); }
+.sg-beat-row--pending .sg-beat-row__status, .sg-beat-row--review .sg-beat-row__status { color: var(--warn); }
+.sg-beat-row__no { color: var(--text-faint); font-size: 10px; font-variant-numeric: tabular-nums; }
+.sg-beat-row__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-beat-row__status { color: var(--text-faint); font-size: 10px; white-space: nowrap; }
+.sg-beat-row--add { display: block; color: var(--accent-600); }
+.sg-beat-row:disabled { color: var(--text-faint); cursor: default; }
+.sg-beat-detail__status { padding: 1px 7px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-secondary); font-size: 10px; white-space: nowrap; }
+.sg-beat-detail__status[data-step-status='written'] { color: var(--accent-600); border-color: var(--mint-line); background: var(--mint-bg); }
+.sg-beat-detail__status[data-step-status='pending'], .sg-beat-detail__status[data-step-status='generating'], .sg-beat-detail__status[data-step-status='needs_review'] { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.sg-beat-progress { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line-faint); }
+.sg-beat-progress__tools { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.sg-beat-progress__hint, .sg-beat-progress__warn { margin: 0; font-size: var(--text-xs); color: var(--text-muted); line-height: 1.6; }
+.sg-beat-progress__warn { color: var(--warn); }
 .sg-beat-rail { list-style: none; margin: 0; padding: 1px 0 4px; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .sg-beat-rail__item { flex: 0 0 auto; min-width: 0; display: inline-flex; align-items: center; }
 .sg-beat-rail__item + .sg-beat-rail__item::before { content: ''; width: 1px; height: 12px; margin: 0 2px; background: var(--line-faint); }
@@ -388,17 +543,27 @@ watch(railItems, (items) => {
 .sg-beat-detail-host { min-width: 0; }
 .sg-beat-detail { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-well); }
 .sg-beat-detail[data-source='expansion'] { border-style: dashed; background: var(--mint-bg); }
-.sg-beat-detail__top { display: flex; align-items: flex-start; gap: var(--space-2); }
+/* 详情头部：收起固定在标题行右侧；修改 / 删除 / 排序另起一行左对齐。
+   单步不渲染排序，多步用完整箭头图标，避免禁用的 ‹ › 在浅底色上像两个逗号。 */
+.sg-beat-detail__top { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 2px var(--space-2); }
 .sg-beat-detail__no { flex: none; padding-top: 2px; color: var(--text-faint); font-size: var(--text-xs); }
-.sg-beat-detail__copy { flex: 1; min-width: 0; }
+.sg-beat-detail__copy { flex: 1 1 220px; min-width: 0; }
 .sg-beat-detail__title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sg-beat-detail__title-row strong { color: var(--text-primary); font-size: var(--text-sm); }
+.sg-beat-detail__tags { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sg-beat-detail__kind { padding: 1px 7px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-card); color: var(--text-secondary); font-size: var(--text-xs); white-space: nowrap; }
-.sg-beat-detail__copy p { margin: 3px 0 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.55; }
-.sg-beat-detail__copy p.sg-beat-detail__summary--empty { color: var(--text-faint); }
-.sg-beat-detail__tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px; }
-.sg-beat-detail__close { color: var(--text-muted); }
-.sg-beat-detail__x { padding: 2px 6px; border: 0; background: none; color: var(--text-muted); font-size: var(--text-lg); line-height: 1; cursor: pointer; }
+.sg-beat-detail__summary { margin: 3px 0 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.55; }
+.sg-beat-detail__summary--empty { color: var(--text-faint); }
+.sg-beat-detail__tools { display: flex; flex: 0 0 100%; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 4px; box-sizing: border-box; padding: 2px 0 0 24px; }
+.sg-beat-detail__tools > .sg-link { min-height: 26px; padding: 3px 7px; color: var(--text-secondary); }
+.sg-beat-detail__tools > .sg-link:not(:disabled):hover { background: var(--surface-card); color: var(--accent-600); }
+.sg-beat-detail__reorder { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; padding-right: 6px; border-right: 1px solid var(--line-faint); }
+.sg-beat-detail__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 5px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-card); color: var(--text-secondary); cursor: pointer; }
+.sg-beat-detail__icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sg-beat-detail__icon:not(:disabled):hover { border-color: var(--accent-400); background: var(--mint-bg); color: var(--accent-600); }
+.sg-beat-detail__icon:disabled { color: var(--text-muted); cursor: default; opacity: .45; }
+.sg-beat-detail__icon:focus-visible { outline: 2px solid var(--accent-400); outline-offset: 1px; }
+.sg-beat-detail__close { margin-left: auto; border-color: transparent; background: transparent; color: var(--text-muted); }
 .sg-beat-detail__visual { margin-top: var(--space-2); color: var(--text-secondary); font-size: var(--text-xs); }
 .sg-beat-detail__visual summary { width: max-content; color: var(--accent-600); cursor: pointer; list-style-position: inside; }
 .sg-beat-detail__visual[open] summary { margin-bottom: 3px; }
@@ -420,9 +585,4 @@ watch(railItems, (items) => {
 .sg-beat-rail::-webkit-scrollbar { height: 4px; }
 .sg-beat-rail::-webkit-scrollbar-thumb { background: var(--line); border-radius: var(--radius-pill); }
 .sg-beat-rail::-webkit-scrollbar-track { background: transparent; }
-@media (max-width: 560px) {
-  .sg-beat-detail__top { flex-wrap: wrap; }
-  .sg-beat-detail__copy { flex-basis: calc(100% - 32px); }
-  .sg-beat-detail__tools { flex-basis: 100%; justify-content: flex-start; }
-}
 </style>

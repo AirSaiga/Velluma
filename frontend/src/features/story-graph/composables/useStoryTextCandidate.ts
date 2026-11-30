@@ -10,6 +10,7 @@ import { reactive, ref } from 'vue'
 import type { ExpansionBeat, StoryCandidate, StoryNode } from '../../../services/api/domain/storyGraph.api'
 import { storyGraphApi } from '../../../services/api/domain/storyGraph.api'
 import { describeGraphError } from '../engine/graph'
+import { applyNotice, type WritingScope } from '../engine/progression'
 import { makeRequestId } from '../engine/text'
 import { bumpChapterWriteEpoch, currentChapterEpoch } from './useStoryGraph'
 import type { StoryGraphState } from './useStoryGraph'
@@ -28,6 +29,8 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
   const pendingRequest = reactive<Record<string, string>>({})
   /** 在飞生成的进度（写正文 / 压缩 / 核对 + 已完成的模型调用数），按节点暴露给正文面板 */
   const progress = reactive<Record<string, { stage: string | null; calls: number }>>({})
+  /** 在飞生成的写作范围：等待候选 id 之前也要如实显示「正在写这一步 / 剩余步骤」 */
+  const creatingScope = reactive<Record<string, WritingScope>>({})
   const PROGRESS_POLL_MS = 700
   function pollProgress(node: StoryNode, requestId: string) {
     const token = state.epoch.begin()
@@ -59,10 +62,17 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
       currentChapterEpoch(node.chapter_id ?? '') === chapterEpoch
   }
 
-  /** 写这一场 / 收紧 / 放慢 / 重写（每次只产生一个候选） */
+  /** 写这一场 / 写当前步 / 写完剩余步骤 / 收紧 / 放慢 / 重写（每次只产生一个候选） */
   async function create(
     node: StoryNode,
-    input: { mode: 'write' | 'tighten' | 'expand' | 'rewrite'; instruction?: string; beats?: ExpansionBeat[]; targetChars?: number },
+    input: {
+      mode: 'write' | 'write_step' | 'write_remaining' | 'tighten' | 'expand' | 'rewrite'
+      instruction?: string
+      beats?: ExpansionBeat[]
+      targetChars?: number
+      /** 修订继承原候选范围时由容器显式给出；缺省按 mode 推导 */
+      scope?: WritingScope
+    },
   ): Promise<StoryCandidate | null> {
     if (busy.creating[node.id]) return null
     const fresh = snapshotGuard(node)
@@ -70,7 +80,10 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
     setError(node.id, null)
     notice.value = null
     const requestId = makeRequestId(input.mode)
+    const scope: WritingScope = input.scope
+      ?? (input.mode === 'write' ? 'scene' : input.mode === 'write_step' ? 'beat' : input.mode === 'write_remaining' ? 'remaining' : 'scene')
     pendingRequest[node.id] = requestId
+    creatingScope[node.id] = scope
     progress[node.id] = { stage: null, calls: 0 }
     pollProgress(node, requestId)
     try {
@@ -98,6 +111,7 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
       busy.creating[node.id] = false
       delete pendingRequest[node.id]
       delete progress[node.id]
+      delete creatingScope[node.id]
     }
   }
 
@@ -135,7 +149,7 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
         return true
       }
       state.payload.value = data
-      notice.value = '草稿已收进正文；下一场由你决定'
+      notice.value = applyNotice(cand)
       return true
     } catch (e) {
       const err = e as { code?: string; message?: string }
@@ -244,7 +258,7 @@ export function useStoryTextCandidate(state: StoryGraphState, api = storyGraphAp
   }
 
   return {
-    busy, errors, notice, progress, create, apply, cancel, cancelCreating, discard,
+    busy, errors, notice, progress, creatingScope, create, apply, cancel, cancelCreating, discard,
     editCandidate, flushEdit, patchStatus, pendingEdit, decideReconcile,
     setError,
   }

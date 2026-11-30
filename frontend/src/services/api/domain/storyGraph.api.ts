@@ -34,7 +34,8 @@ export type DirectionState = 'proposed' | 'approved' | 'discarded' | 'superseded
 export type ContentState = 'empty' | 'draft' | 'accepted' | 'needs_review'
 export type BeatKind = 'plot' | 'reaction' | 'atmosphere' | 'transition'
 export type EdgeKind = 'sequence' | 'parallel' | 'reference'
-export type CandidateMode = 'write' | 'tighten' | 'expand' | 'rewrite'
+export type CandidateMode = 'write' | 'write_step' | 'write_remaining' | 'tighten' | 'expand' | 'rewrite'
+export type WritingScope = 'scene' | 'beat' | 'remaining'
 export type CandidateStatus = 'generating' | 'pending' | 'failed' | 'interrupted' | 'cancelled' | 'applied' | 'discarded'
 
 export interface Participant {
@@ -89,6 +90,14 @@ export interface StoryEdge {
   kind: EdgeKind | string
   direction_state: DirectionState | string
   revision?: number
+}
+
+export interface CandidateScopeSnapshot {
+  writing_scope?: WritingScope
+  target_beat_ids?: string[]
+  base_beat_revisions?: Record<string, number>
+  revision_kind?: 'rewrite' | 'tighten' | 'expand' | null
+  apply_mode?: 'write' | 'append_step' | 'append_remaining' | 'replace'
 }
 
 export interface StoryCandidate {
@@ -205,6 +214,8 @@ export interface NextScenesResult {
   scope: 'next_scenes'
   chapter_id: string
   anchor_node_id: string | null
+  /** true = 只有念头、尚无已写场景：候选是彼此独立的第一场，而非续写方向 */
+  opening: boolean
   graph_revision: number
   candidates: ProposalCandidate[]
   saved: boolean
@@ -217,6 +228,9 @@ export interface SceneExpansionResult {
   graph_revision: number
   beats: ExpansionBeat[]
   major_turn: { found: boolean; description: string }
+  /** 已有逐步进度时只重排剩余步骤；accepted 前缀由服务端保留 */
+  remaining_only?: boolean
+  completed_beat_ids?: string[]
   saved: boolean
 }
 
@@ -304,6 +318,7 @@ export type ChangeOperation =
   | { op: 'split_scene'; node_id: string; paragraph_index: number }
   | { op: 'merge_scene'; node_id: string; into_node_id: string }
   | { op: 'accept_node'; node_id: string }
+  | { op: 'reset_beat_progress'; node_id: string }
   | { op: 'acknowledge_review'; node_id: string }
   | { op: 'resolve_ownership'; node_id: string; action: 'keep_direction' | 'rebind'; block_index?: number }
   | { op: 'set_scene_text'; node_id: string; html: string }

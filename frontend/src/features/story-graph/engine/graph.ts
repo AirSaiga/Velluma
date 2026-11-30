@@ -300,10 +300,10 @@ export function chapterAmbiguities(payload: GraphPayload): Record<string, boolea
   return out
 }
 
-/** 空作品的主行动：形成起点 / 亲手写（二者主次由调用方按默认模式定） */
+/** 空作品的主行动：想开篇 / 亲手写（二者主次由调用方按默认模式定） */
 export function emptyGraphPrimary(hasPremise: boolean): { key: 'form_start' | 'approve'; label: string } {
   return hasPremise
-    ? { key: 'form_start', label: '从一个念头形成起点' }
+    ? { key: 'form_start', label: '想几种开篇' }
     : { key: 'approve', label: '先写下这个故事的念头' }
 }
 

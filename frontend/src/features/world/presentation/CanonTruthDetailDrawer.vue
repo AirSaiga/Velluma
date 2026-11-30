@@ -29,7 +29,7 @@ import { useCanon, NODE_TYPE_LABELS } from '../composables/useCanon'
 import { useToast } from '../../../composables/useToast'
 import { useEscStack } from '../../../composables/useEscStack'
 import { useConfirmDialog } from '../../../composables/useConfirmDialog'
-import { vAutogrow } from './autogrow'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 import type { CanonNodeType, CanonVisibility } from '../../../services/api/domain/canon.api'
 
 const props = defineProps<{ bookId: string; nodeId: string; canGoBack?: boolean }>()

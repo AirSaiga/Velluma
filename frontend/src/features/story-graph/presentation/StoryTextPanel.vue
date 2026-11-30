@@ -9,7 +9,10 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import type { NodeText, ReconcileChange, StoryCandidate, StoryNode } from '../../../services/api/domain/storyGraph.api'
-import { MODE_LABELS, reconcileSummary } from '../engine/graph'
+import { reconcileSummary } from '../engine/graph'
+import {
+  applyLabel, candidateTitle, reviseLabel, scopeOfCandidate, scopeStageLabel, type ProgressionView, type WritingScope,
+} from '../engine/progression'
 import { charCount } from '../engine/sceneBlocks'
 import SceneBlockEditor from './SceneBlockEditor.vue'
 import { describeCandidateError } from '../engine/graph'
@@ -35,9 +38,15 @@ const props = defineProps<{
   chapterNeedsRecheck: boolean
   /** 生成进度（写正文 / 压缩 / 核对 + 已完成的模型调用数）；同步请求返回前只有它 */
   progress?: { stage: string | null; calls: number } | null
+  /** 步骤进度视图：范围化文案、剩余步骤主行动与「认可这一场」时机（纯函数推导） */
+  progression?: ProgressionView | null
+  /** 在飞生成的写作范围（等待候选 id 之前） */
+  creatingScope?: WritingScope | null
 }>()
 const emit = defineEmits<{
   (e: 'write'): void
+  (e: 'write-step'): void
+  (e: 'write-remaining'): void
   (e: 'revise', mode: 'tighten' | 'expand' | 'rewrite', instruction: string): void
   (e: 'apply'): void
   (e: 'cancel'): void
@@ -64,18 +73,29 @@ const candidateEditor = ref<InstanceType<typeof SceneBlockEditor> | null>(null)
 const annotationHtml = ref('')
 
 const generating = computed(() => props.candidate?.status === 'generating' || props.busyCreating)
-/** 生成阶段的作者语言（22 文档 P2-9）：不用一条「正在写」盖住压缩与核对 */
-const STAGE_LABELS: Record<string, string> = {
-  write: 'AI 正在写这一场，写完会停下',
-  revise: 'AI 正在重写这一场',
-  compress: '草稿超过预期篇幅，AI 正在删减到合适长度',
-  reconcile: 'AI 正在检查草稿有没有偏离你的设定',
-}
-const stageLabel = computed(() => {
-  const stage = props.progress?.stage
-  if (!stage) return '正在写这一场…'
-  return STAGE_LABELS[stage] ?? '正在写这一场…'
+/** 本次范围：在飞时取创建范围，已有候选取快照范围；旧候选按整场解释 */
+const effectiveScope = computed<WritingScope>(() =>
+  props.creatingScope
+  ?? ((props.candidate?.structure_snapshot as { writing_scope?: WritingScope } | null | undefined)?.writing_scope)
+  ?? 'scene',
+)
+const approvedSteps = computed(() => props.progression?.approved ?? [])
+const candidateName = computed(() => candidateTitle(props.candidate, approvedSteps.value))
+const applyText = computed(() => applyLabel(props.candidate))
+const rewriteText = computed(() => reviseLabel(props.candidate, 'rewrite'))
+const tightenText = computed(() => reviseLabel(props.candidate, 'tighten'))
+const expandText = computed(() => reviseLabel(props.candidate, 'expand'))
+/** 生成阶段的作者语言（22 文档 P2-9 + 逐步范围）：不用一条「正在写」盖住压缩与核对 */
+const stageLabel = computed(() => scopeStageLabel(effectiveScope.value, props.progress?.stage ?? null))
+const progressNote = computed(() => {
+  if (effectiveScope.value === 'beat') return '只写当前这一步，写完即停'
+  if (effectiveScope.value === 'remaining') return '只写剩下的步骤，写完即停'
+  return '只写当前这一场，写完即停'
 })
+const partialProgress = computed(() => !!props.progression?.hasProgress && !props.progression?.allDone)
+/** 空场已有正式步骤时，默认只写当前步；整场生成保留为明确的次级选择。 */
+const hasPlannedSteps = computed(() => (props.progression?.total ?? 0) > 0)
+const allStepsDone = computed(() => !!props.progression?.allDone)
 const pending = computed(() => props.candidate?.status === 'pending')
 const effectiveHtml = computed(() => props.candidate?.author_edited_html ?? props.candidate?.candidate_html ?? '')
 const rec = computed(() => reconcileSummary(props.candidate))
@@ -122,6 +142,13 @@ function submitRevise(mode: 'tighten' | 'expand' | 'rewrite') {
   emit('revise', mode, instruction.value.trim())
   instruction.value = ''
   showInstruction.value = false
+}
+/** 失败 / 中断 / 取消后的重试沿用原写作范围，不能把单步失败改成整场生成。 */
+function retryFailed() {
+  const scope = scopeOfCandidate(props.latestCandidate)
+  if (scope === 'beat') emit('write-step')
+  else if (scope === 'remaining') emit('write-remaining')
+  else emit('write')
 }
 function decide(c: ReconcileChange, d: 'keep' | 'ignore') {
   // 作者裁决只记在本页（保留 = 不动；忽略 = 收起提示）；改回原方向是明确的重写动作
@@ -177,7 +204,7 @@ watch(
         <span class="sg-text__pulse" aria-hidden="true"></span>
         <span data-testid="sg-stage-label">{{ stageLabel }}</span>
         <span v-if="progress" class="muted" data-testid="sg-stage-calls">已调用模型 {{ progress.calls }} 次</span>
-        <span class="muted">只写当前这一场，写完即停</span>
+        <span class="muted">{{ progressNote }}</span>
       </div>
       <div class="sg-text__tools">
         <button type="button" class="btn-secondary btn-ghost" :disabled="busyCancelling" @click="emit('cancel')">取消这次生成</button>
@@ -187,7 +214,7 @@ watch(
     <!-- 候选：对账 + 编辑 + 收下/修改/重写/放弃 -->
     <section v-else-if="pending && candidate" class="sg-text__block" aria-label="当前场候选">
       <header class="sg-text__head">
-        <span class="sg-text__mode">{{ candidate.mode === 'write' ? 'AI 写的草稿' : (MODE_LABELS[candidate.mode] ?? 'AI 写的草稿') }} · 还没有收进正文</span>
+        <span class="sg-text__mode">{{ candidateName }} · 还没有收进正文</span>
         <span class="muted">{{ charCount(effectiveHtml) }} 字</span>
       </header>
       <p v-if="candidate.instruction" class="sg-text__note">按你的要求：{{ candidate.instruction }}</p>
@@ -249,16 +276,18 @@ watch(
         <template v-else-if="patchStatus === 'dirty'">有尚未保存的修改…</template>
       </p>
       <div class="sg-text__tools">
-        <button type="button" class="btn-primary btn-primary-instrument" :disabled="busyApplying" @click="emit('apply')">把草稿收进正文</button>
-        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'rewrite', '')">重写这一场</button>
-        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'tighten', '')">加快节奏</button>
-        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'expand', '')">放慢节奏</button>
+        <button type="button" class="btn-primary btn-primary-instrument" :disabled="busyApplying" @click="emit('apply')">{{ applyText }}</button>
+        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'rewrite', '')">{{ rewriteText }}</button>
+        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'tighten', '')">{{ tightenText }}</button>
+        <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'expand', '')">{{ expandText }}</button>
         <HelpHint label="查看修改方式说明" align="end">
           <div class="sg-help-copy">
+            <p v-if="effectiveScope === 'beat'"><strong>这一步</strong>：本次草稿只覆盖当前这一步；收进正文时只追加到这一场已写正文之后，不替换已写前缀。</p>
+            <p v-else-if="effectiveScope === 'remaining'"><strong>剩余步骤</strong>：本次草稿覆盖从当前步起的全部剩余步骤；收进正文时只追加，不替换已写前缀。</p>
             <p><strong>加快节奏</strong>：保留事件、人物反应、关键意象与结果，删减重复解释和冗余描写，不新增情节。</p>
             <p><strong>放慢节奏</strong>：保留已有事件顺序，补充必要的动作、感知和人物反应，不增加新的事件或转折。</p>
-            <p><strong>重写这一场</strong>：按当前确认的走向重新生成一份草稿，不改变其他场，也不直接把新稿收进正文。</p>
-            <p><strong>按原设定重写</strong>：去掉草稿中偏离原设定的新事件、新人物和新信息，只处理当前这一场。</p>
+            <p><strong>{{ effectiveScope === 'scene' ? '重写这一场' : '重写这份草稿' }}</strong>：按当前确认的走向重新生成一份草稿，不改变其他场，也不直接把新稿收进正文。</p>
+            <p><strong>按原设定重写</strong>：去掉草稿中偏离原设定的新事件、新人物和新信息，只处理{{ effectiveScope === 'scene' ? '当前这一场' : '当前范围' }}。</p>
             <p><strong>补一句修改要求</strong>：写下希望保留或改变的地方，再生成一份新草稿。</p>
           </div>
         </HelpHint>
@@ -267,7 +296,7 @@ watch(
       </div>
       <div v-if="showInstruction" class="sg-text__instruction">
         <input v-model="instruction" class="sg-input" placeholder="比如：让她在这里发现，但不要说破" @keydown.enter.prevent="submitRevise('rewrite')" />
-        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" @click="submitRevise('rewrite')">按这句要求重写这一场</button>
+        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" @click="submitRevise('rewrite')">按这句要求{{ rewriteText }}</button>
       </div>
     </section>
 
@@ -277,7 +306,7 @@ watch(
       <p>{{ failedBody }}</p>
       <p class="muted">正文和这一场的方向都没动。</p>
       <div class="sg-text__tools">
-        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" @click="emit('write')">重试</button>
+        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" data-testid="sg-retry-failed" @click="retryFailed">重试</button>
         <button type="button" class="sg-link" @click="emit('discard-candidate', latestCandidate.id)">知道了</button>
       </div>
     </section>
@@ -306,18 +335,37 @@ watch(
           </li>
         </ul>
       </div>
+      <p v-if="progression && !progression.trusted" class="sg-text__note sg-text__note--warn" role="alert">
+        正文与步骤进度需要重新确认：这一场标了已写的步骤，但正文里找不到这一场唯一且非空的场景块。
+        请先找回正文，或在左栏「重置步骤进度」把未完成进度重置到第一步；系统不会自动清空步骤状态。
+      </p>
       <div class="sg-text__tools">
-        <button v-if="!hasText && node.content_state === 'empty'" type="button" class="btn-primary btn-primary-instrument" :disabled="!canWrite || busyCreating" :title="writeHint" @click="emit('write')">让 AI 写这一场</button>
+        <button v-if="!hasText && node.content_state === 'empty' && hasPlannedSteps" type="button" class="btn-primary btn-primary-instrument" :disabled="!progression?.canWriteStep || busyCreating" :title="progression?.stepHint" @click="emit('write-step')">让 AI 写第 {{ progression?.currentNumber }} 步</button>
+        <button v-if="!hasText && node.content_state === 'empty' && !hasPlannedSteps" type="button" class="btn-primary btn-primary-instrument" :disabled="!canWrite || busyCreating" :title="writeHint" @click="emit('write')">让 AI 写完整场</button>
+        <button v-if="!hasText && node.content_state === 'empty' && hasPlannedSteps" type="button" class="sg-link" :disabled="!canWrite || busyCreating" :title="writeHint || '不使用当前步骤，一次生成本场完整草稿'" @click="emit('write')">不按步骤，直接写完整场</button>
+        <button v-if="partialProgress" type="button" class="btn-primary btn-primary-instrument" :disabled="!progression?.canWriteRemaining || busyCreating" :title="progression?.remainingHint" @click="emit('write-remaining')">让 AI 写完剩余步骤</button>
+        <button v-if="partialProgress" type="button" class="sg-link" :disabled="!progression?.canWriteStep || busyCreating" :title="progression?.stepHint" @click="emit('write-step')">让 AI 只写第 {{ progression?.currentNumber }} 步</button>
         <template v-if="hasText">
-          <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'tighten', '')">加快节奏</button>
-          <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'expand', '')">放慢节奏</button>
-          <button type="button" class="sg-link" :disabled="busyCreating" @click="showInstruction = !showInstruction">补一句修改要求</button>
+          <template v-if="!progression?.hasProgress">
+            <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'tighten', '')">加快节奏</button>
+            <button type="button" class="sg-link" :disabled="busyCreating" @click="emit('revise', 'expand', '')">放慢节奏</button>
+            <button type="button" class="sg-link" :disabled="busyCreating" @click="showInstruction = !showInstruction">补一句修改要求</button>
+          </template>
           <button v-if="node.content_state === 'draft'" type="button" class="btn-primary btn-primary-instrument" :disabled="handwriteStatus === 'dirty' || handwriteStatus === 'saving'" title="认可后这一场成为后续依据；不会自动写下一场" @click="emit('accept-node')">认可这一场</button>
         </template>
       </div>
-      <div v-if="showInstruction && hasText" class="sg-text__instruction">
+      <p v-if="progression?.hasProgress && !progression?.allDone && node.content_state === 'draft'" class="muted">
+        当前是第 {{ progression.currentNumber }} 步（共 {{ progression.total }} 步）。每写完一步都会停下；下一步由你决定。
+      </p>
+      <p v-if="allStepsDone && node.content_state === 'draft'" class="muted">
+        全部步骤都已写。请通读连续正文，再「认可这一场」；不会自动进入下一场。
+      </p>
+      <p v-if="progression?.hasProgress" class="muted">
+        已按步骤写入的内容没有稳定的段落范围：要修改已写文字，请直接在右侧正文里改。
+      </p>
+      <div v-if="showInstruction && hasText && !progression?.hasProgress" class="sg-text__instruction">
         <input v-model="instruction" class="sg-input" placeholder="比如：保留这个结果，换种到达方式" @keydown.enter.prevent="submitRevise('rewrite')" />
-        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" @click="submitRevise('rewrite')">按这句要求重写这一场</button>
+        <button type="button" class="btn-secondary btn-ghost" :disabled="busyCreating" @click="submitRevise('rewrite')">按这句要求{{ rewriteText }}</button>
       </div>
       <p v-if="node.content_state === 'draft'" class="muted">亲笔写的稿子保存成功后就是草稿；点「想下一步」或「认可」都表示以最近保存的版本继续。</p>
       <div class="sg-text__tools sg-text__tools--end">

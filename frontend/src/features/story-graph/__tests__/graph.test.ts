@@ -63,7 +63,7 @@ describe('badgeOf / primaryActionOf', () => {
     expect(primaryActionOf(node({ id: 'a', content_state: 'draft' }), { ...base, hasText: true }).key).toBe('next')
     expect(primaryActionOf(node({ id: 'a', direction_state: 'superseded' }), base).key).toBe('none')
     expect(primaryActionOf(node({ id: 'a' }), { ...base, offPath: true })).toMatchObject({ key: 'approve', label: '接到路径上' })
-    expect(emptyGraphPrimary(true).key).toBe('form_start')
+    expect(emptyGraphPrimary(true)).toEqual({ key: 'form_start', label: '想几种开篇' })
     expect(emptyGraphPrimary(false).key).toBe('approve')
   })
 })

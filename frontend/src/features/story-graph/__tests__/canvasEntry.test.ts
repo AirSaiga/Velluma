@@ -102,8 +102,9 @@ describe('故事画布入口契约', () => {
     expect(d).toContain('class="sg-focus-manuscript"')
     expect(d).toContain('<StoryBeatsPanel')
     expect(d).toContain('<StoryTextPanel')
-    expect(d).toContain('data-testid="sg-pin-outline"')
-    expect(d).toContain(':detail-target="beatDetailTarget"')
+    expect(d).toContain('data-testid="sg-rail-toggle"')
+    expect(d).toContain('aria-controls="sg-rail"')
+    expect(d).toContain(':progression="progression"')
     expect(d).not.toContain('sg-detail__tabs')
     expect(d).not.toContain('role="tablist" aria-label="当前场工作区步骤"')
     // 卡片「展开」定位到中央步骤导轨；分镜深链仍打开画面参考
@@ -149,8 +150,9 @@ describe('故事画布入口契约', () => {
     // 视图常驻只有画布与阅读
     expect(v).not.toContain('aria-selected="state.layer.value === \'storyboard\'"')
     const panel = src('features/story-graph/presentation/StoryTextPanel.vue')
-    expect(panel).toContain('草稿超过预期篇幅，AI 正在删减到合适长度')
-    expect(panel).toContain('AI 正在检查草稿有没有偏离你的设定')
+    const progression = src('features/story-graph/engine/progression.ts')
+    expect(progression).toContain('草稿超过预期篇幅，AI 正在删减到合适长度')
+    expect(progression).toContain('AI 正在检查草稿有没有偏离你的设定')
     expect(panel).toContain('已调用模型 {{ progress.calls }} 次')
     expect(panel).toContain('取消这次生成')
     const cand = src('features/story-graph/composables/useStoryTextCandidate.ts')

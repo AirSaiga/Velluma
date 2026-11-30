@@ -15,7 +15,7 @@ import { useWorld } from '../composables/useWorld'
 import { useToast } from '../../../composables/useToast'
 import { useEscStack } from '../../../composables/useEscStack'
 import { useConfirmDialog } from '../../../composables/useConfirmDialog'
-import { vAutogrow } from './autogrow'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 import { childrenIndex, collectSubtree } from '../engine/locationTree'
 import type { WorldLocation } from '../engine/types'
 

@@ -35,7 +35,8 @@ import type {
 } from '../../../services/api/domain/storyGraph.api'
 import { storyGraphApi } from '../../../services/api/domain/storyGraph.api'
 import { buildReading, parseSceneSegments, type ReadingChapter } from '../engine/sceneBlocks'
-import { describeGraphError, beatsOf, latestCandidateFor, primaryActionOf } from '../engine/graph'
+import { describeGraphError, beatsOf, latestCandidateFor } from '../engine/graph'
+import { buildProgression, scopeOfCandidate, type ProgressionView } from '../engine/progression'
 import { CARD_H, CARD_W, centerOn, fitRects, mergePositions, rectOf, savedPositions, tidyPositions, zoomAt, type Point, type Viewport } from '../engine/layout'
 import { downloadTextFile, relativeTime } from '../engine/text'
 import { createStoryGraphState } from '../composables/useStoryGraph'
@@ -54,6 +55,7 @@ import StorySnapshotsPanel from '../presentation/StorySnapshotsPanel.vue'
 import StoryChapterCheck from '../presentation/StoryChapterCheck.vue'
 import { summarizeFinishReport, describeCheckError } from '../engine/check'
 import { useAppSettings } from '../../../composables/useAppSettings'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 
 const route = useRoute()
 const router = useRouter()
@@ -86,6 +88,14 @@ const loading = computed(() => state.loading.value)
 const payload = state.payload
 const isEmptyGraph = computed(() => !!state.bookId.value && !state.loading.value && !state.loadError.value && payload.value === null)
 const graphIsEmpty = computed(() => !!payload.value && payload.value.nodes.length === 0)
+const showStartScreen = computed(() => isEmptyGraph.value || graphIsEmpty.value)
+const proposalsHostEl = ref<HTMLElement | null>(null)
+/** 只有念头、还没有已写场景时是「想开篇」；已有已写场景才进入「想下一步」。
+ * 生成中不能沿用上一批结果的模式；返回后则以服务端 opening 为准。 */
+const proposingOpening = computed(() => {
+  if (!proposals.busyNext.value && proposals.nextResult.value) return proposals.nextResult.value.opening
+  return !(state.chapterSummary.value?.scenes_written ?? 0)
+})
 /** 本章未归属亲笔正文段数：有图取图载荷；还没建图时直接数章正文（启用画布前也要如实提示） */
 const unownedCount = computed(() => {
   const cid = state.currentChapterId.value
@@ -363,26 +373,24 @@ const detailNext = computed(() => {
 })
 const detailIncoming = computed<StoryEdge[]>(() => (detailNode.value ? (payload.value?.edges ?? []).filter((e) => e.target_node_id === detailNode.value!.id) : []))
 const detailUnowned = computed(() => payload.value?.unowned[detailNode.value?.chapter_id ?? ''] ?? [])
-const detailCanWrite = computed(() => {
+/** 当前场步骤进度 / 三种写作范围（纯函数；服务端另有真实校验，前端只做可用性与文案） */
+const detailProgression = computed<ProgressionView | null>(() => {
   const n = detailNode.value
-  if (!n) return false
-  return primaryActionOf(n, {
-    hasActiveCandidate: !!detailCandidate.value,
-    generating: detailCandidate.value?.status === 'generating',
-    isFrontier: state.frontier.value?.id === n.id,
-    hasText: false,
-    chapterAmbiguous: false,
-    graphEmpty: false,
-  }).key !== 'none' && n.direction_state === 'approved' && n.content_state !== 'needs_review'
+  if (!n) return null
+  return buildProgression({
+    node: n,
+    beats: detailBeats.value,
+    candidate: detailCandidate.value,
+    nodeText: nodeText.value,
+    frontier: state.frontier.value?.id === n.id,
+    chapterAmbiguous: !!state.chapterSummary.value?.ambiguous,
+  })
 })
+const detailCanWrite = computed(() => !!detailProgression.value?.canWriteScene)
 const writeHint = computed(() => {
   const n = detailNode.value
   if (!n) return ''
-  if (n.direction_state !== 'approved') return '先确认这一场的方向'
-  if (n.content_state === 'needs_review') return '这一场需要复核'
-  if (state.chapterSummary.value?.ambiguous) return '这一章的场景顺序还不明确，先明确先后'
-  if (state.frontier.value?.id !== n.id && n.content_state === 'empty') return '前面的场还没写：按顺序先处理它们'
-  return ''
+  return detailProgression.value?.sceneHint || ''
 })
 
 watch(
@@ -564,14 +572,75 @@ async function keepAll() {
 }
 async function writeScene(n: StoryNode, beats?: ExpansionBeat[]) {
   if (n.content_state !== 'empty') return
-  const out = await cand.create(n, { mode: 'write', beats })
+  const out = await cand.create(n, { mode: 'write', scope: 'scene', beats })
   if (out && out.status !== 'failed') {
     detailOpen.value = true
     detailTab.value = 'text'
   } else if (cand.errors[n.id]) showToast(cand.errors[n.id], 'warning')
 }
+/** 只写当前步：服务端推导当前目标步骤；生成/采纳各停一次，不自动连写下一步。 */
+async function writeStep() {
+  const n = detailNode.value
+  const p = detailProgression.value
+  if (!n || !p?.canWriteStep) {
+    if (p?.stepHint) showToast(p.stepHint, 'warning')
+    return
+  }
+  if (proposals.expansion.value?.major_turn.found && !proposals.expansionStale.value) {
+    showToast('展开里出现了重大转折：先在方向里确认', 'warning')
+    return
+  }
+  const beats = proposals.expansion.value && !proposals.expansionStale.value ? proposals.expansion.value.beats : undefined
+  const out = await cand.create(n, { mode: 'write_step', scope: 'beat', beats })
+  if (out && out.status !== 'failed') {
+    detailOpen.value = true
+    detailTab.value = 'text'
+  } else if (cand.errors[n.id]) showToast(cand.errors[n.id], 'warning')
+}
+/** 写完剩余步骤：只追加到这一场已有正文之后，不替换已写前缀。 */
+async function writeRemaining() {
+  const n = detailNode.value
+  const p = detailProgression.value
+  if (!n || !p?.canWriteRemaining) {
+    if (p?.remainingHint) showToast(p.remainingHint, 'warning')
+    return
+  }
+  const out = await cand.create(n, { mode: 'write_remaining', scope: 'remaining' })
+  if (out && out.status !== 'failed') {
+    detailOpen.value = true
+    detailTab.value = 'text'
+  } else if (cand.errors[n.id]) showToast(cand.errors[n.id], 'warning')
+}
+/** 亲笔确认当前步：只声明进度，不改正文、不伪造段落归属、不自动认可整场。 */
+async function acceptBeat() {
+  const n = detailNode.value
+  const p = detailProgression.value
+  if (!n || !p?.current) return
+  if (!p.canAcceptBeat) {
+    showToast(p.acceptHint, 'warning')
+    return
+  }
+  const out = await run([{ op: 'accept_node', node_id: p.current.id }])
+  if (out) showToast('这一步已确认写好；下一步由你决定', 'success')
+}
+/** 正文丢失 / 清空导致进度不可信时的显式修复（不自动清进度，不碰正文）。 */
+async function resetBeatProgress() {
+  const n = detailNode.value
+  if (!n) return
+  const ok = await showConfirm({
+    title: '重新核对步骤进度',
+    message: '把这一场未完成步骤的进度重置到第一步？',
+    warning: '只在正文丢失或清空、进度已不可信时使用；正文一个字都不会动。',
+  })
+  if (!ok) return
+  const out = await run([{ op: 'reset_beat_progress', node_id: n.id }], { baseContentHash: chapterHash() })
+  if (out) showToast('步骤进度已重置到第一步；正文没有动', 'success')
+}
 async function reviseScene(n: StoryNode, mode: 'tighten' | 'expand' | 'rewrite', instruction: string) {
-  const out = await cand.create(n, { mode, instruction })
+  // 修订待处理的单步 / 剩余草稿：继承原候选范围，只追加一次，不替换已写前缀
+  const pending = (payload.value?.candidates ?? []).find((c) => c.node_id === n.id && c.status === 'pending') ?? null
+  const scope = pending ? scopeOfCandidate(pending) : undefined
+  const out = await cand.create(n, { mode, instruction, scope })
   if (out && out.status !== 'failed') detailTab.value = 'text'
   else if (cand.errors[n.id]) showToast(cand.errors[n.id], 'warning')
 }
@@ -659,8 +728,13 @@ async function onRunCheck() {
 }
 function openPaper() { void onRunCheck() }
 
-// ---- 当前场工作区·展开步：内部步骤就地编辑（不再经过中间表单） ----
+// ---- 当前场工作区·推进步：内部步骤就地编辑（accepted 前缀服务端也会拒绝） ----
+const ACCEPTED_BEAT_HINT = '这一步已经写入进度：可以修改后续步骤，或在正文里直接修改'
+function beatById(id: string): StoryNode | null {
+  return payload.value?.nodes.find((n) => n.id === id) ?? null
+}
 async function saveBeat(id: string, fields: { beat_kind: string; title: string; summary: string; visual: Record<string, string | undefined> | null }) {
+  if (beatById(id)?.content_state === 'accepted') { showToast(ACCEPTED_BEAT_HINT, 'warning'); return }
   await run([{ op: 'update_node', node_id: id, fields }])
 }
 async function addBeat(fields: { beat_kind: string; title: string; summary: string; visual: Record<string, string | undefined> | null }) {
@@ -669,6 +743,7 @@ async function addBeat(fields: { beat_kind: string; title: string; summary: stri
   await run([{ op: 'add_node', node: { kind: 'beat', parent_id: n.id, direction_state: 'approved', origin: 'author', ...fields } }])
 }
 async function removeBeat(id: string) {
+  if (beatById(id)?.content_state === 'accepted') { showToast(ACCEPTED_BEAT_HINT, 'warning'); return }
   await run([{ op: 'set_direction', node_id: id, direction_state: 'discarded' }])
 }
 async function moveBeat(id: string, dir: -1 | 1) {
@@ -676,6 +751,10 @@ async function moveBeat(id: string, dir: -1 | 1) {
   const i = beats.findIndex((b) => b.id === id)
   const j = i + dir
   if (i < 0 || j < 0 || j >= beats.length) return
+  if (beats[i].content_state === 'accepted' || beats[j].content_state === 'accepted') {
+    showToast(ACCEPTED_BEAT_HINT, 'warning')
+    return
+  }
   const order = beats.map((b) => b.id)
   ;[order[i], order[j]] = [order[j], order[i]]
   await run(order.map((bid, k) => ({ op: 'update_node', node_id: bid, fields: { position: k } })) as ChangeOperation[])
@@ -729,6 +808,17 @@ watch(
     if (p && !premiseDraft.value.trim()) premiseDraft.value = p
   },
   { immediate: true },
+)
+// 首屏建议进入文档流后，窄屏可能落在折叠线以下；返回时把建议露到顶栏下方。
+// 只滚根容器，念头仍在上方可回看；故事地图的浮层与视口不做任何滚动。
+watch(
+  () => proposals.nextResult.value,
+  async (out) => {
+    if (!out || !showStartScreen.value) return
+    await nextTick()
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    proposalsHostEl.value?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+  },
 )
 async function formStart() {
   if (!state.bookId.value) return
@@ -909,6 +999,7 @@ function onTextAction(action: string, payloadArg?: unknown) {
   const p = payloadArg as { mode?: 'tighten' | 'expand' | 'rewrite'; instruction?: string; action?: 'keep_direction' | 'rebind'; blockIndex?: number } | undefined
   switch (action) {
     case 'write': return writeScene(n)
+    case 'write-remaining': return writeRemaining()
     case 'revise': return reviseScene(n, p?.mode ?? 'rewrite', p?.instruction ?? '')
     case 'apply': if (detailCandidate.value) return cand.apply(detailCandidate.value); return
     case 'cancel': if (cand.busy.creating[n.id]) return cand.cancelCreating(n); if (detailCandidate.value) return cand.cancel(detailCandidate.value); return
@@ -934,7 +1025,7 @@ onBeforeUnmount(async () => {
 </script>
 
 <template>
-  <div class="sg-view" :class="{ 'sg-view--narrow': false }" data-testid="story-canvas">
+  <div class="sg-view" :class="{ 'sg-view--narrow': false, 'sg-view--start': showStartScreen }" data-testid="story-canvas">
     <!-- 顶栏：作品 · 章 · 工作形态切换 · 视图 · 章节 · 快照 · 用量 · 导出 -->
     <header class="sg-topbar">
       <button type="button" class="sg-topbar__back" title="回案头" @click="goLibrary"><Icon name="arrow-left" :size="16" /></button>
@@ -981,15 +1072,15 @@ onBeforeUnmount(async () => {
     </div>
 
     <!-- 空作品：一个念头与一个主行动，同时保留「先亲手写」 -->
-    <section v-else-if="isEmptyGraph || graphIsEmpty" class="sg-start" aria-label="开始一个故事">
+    <section v-else-if="showStartScreen" class="sg-start" aria-label="开始一个故事">
       <h1 class="sg-start__title">从一个念头开始</h1>
-      <p class="sg-start__hint">不需要先建设世界，也不需要完整大纲。写下一句话，AI 只给出接下来的几种可能；每一步都由你决定。</p>
+      <p class="sg-start__hint">不需要先建设世界，也不需要完整大纲。写下一句话，AI 先给你几种开篇方式；怎么开始、之后每一步都由你决定。</p>
       <label v-if="!state.graphId.value" class="sg-start__book">书名 <span class="muted">（留空取念头的第一句）</span>
         <input v-model="bookTitleDraft" class="sg-start__input sg-start__input--title" maxlength="80" aria-label="书名（可空）" />
       </label>
-      <textarea v-model="premiseDraft" class="sg-start__input" rows="3" maxlength="500" placeholder="例：雨夜，一个已经退休的公交司机再次坐上自己过去的线路。" aria-label="这个故事的念头" />
+      <textarea v-autogrow v-model="premiseDraft" class="sg-start__input sg-start__input--premise" rows="3" maxlength="500" placeholder="例：雨夜，一个已经退休的公交司机再次坐上自己过去的线路。" aria-label="这个故事的念头" />
       <div class="sg-start__tools">
-        <button type="button" class="btn-primary btn-primary-instrument" :disabled="starting || !premiseDraft.trim()" @click="formStart">{{ starting ? '正在想…' : '从一个念头形成起点' }}</button>
+        <button type="button" class="btn-primary btn-primary-instrument" :disabled="starting || !premiseDraft.trim()" @click="formStart">{{ starting ? '正在想开篇…' : '想几种开篇' }}</button>
         <button type="button" class="btn-secondary btn-ghost" :disabled="starting" @click="handwriteStart">先亲手写</button>
         <button v-if="unownedCount && !state.graphId.value" type="button" class="btn-secondary btn-ghost" :disabled="starting" @click="enableCanvasForBook">保留现有正文，启用画布</button>
       </div>
@@ -1050,7 +1141,7 @@ onBeforeUnmount(async () => {
           </template>
         </div>
       </div>
-      <p v-if="!(state.board.value?.path.length || state.board.value?.proposals.length)" class="sg-canvas__empty">这一章还没有场景——在下面写一句话加一场，或选「想下一步」让 AI 给几种可能。</p>
+      <p v-if="!(state.board.value?.path.length || state.board.value?.proposals.length)" class="sg-canvas__empty">这一章还没有场景——在下面写一句话加一场，或选「{{ proposingOpening ? '想开篇' : '想下一步' }}」让 AI 给几种可能。</p>
 
     </section>
 
@@ -1060,13 +1151,14 @@ onBeforeUnmount(async () => {
     <!-- 分镜参考 -->
     <StoryboardReference v-else-if="state.layer.value === 'storyboard' && payload && state.currentChapterId.value" :payload="payload" :chapter-id="state.currentChapterId.value" :current-chapter-number="chapterNumber" :short-story="isShortStory" @back-to-node="backToNode" @export="doExport('storyboard')" @edit-scene="(id) => { state.setLayer('work'); openDetail(id, 'visual') }" @back="state.setLayer('work')" />
 
-    <!-- 下一步建议 + AI 输入条：挂在视图根层，空作品态与画布态共用（靠近输入条出现；不写正式图） -->
-      <div v-if="state.layer.value === 'work' && !detailOpen && (proposals.nextResult.value || proposals.busyNext.value || proposals.error.value)" class="sg-proposals-host">
+    <!-- 开篇 / 下一步建议 + AI 输入条：空作品首屏走同一滚动流；故事地图保留浮层（不写正式图） -->
+      <div v-if="state.layer.value === 'work' && !detailOpen && (proposals.nextResult.value || proposals.busyNext.value || proposals.error.value)" ref="proposalsHostEl" class="sg-proposals-host">
         <StoryProposalList
           :candidates="proposals.nextResult.value?.candidates ?? []"
           :busy="proposals.busyNext.value || state.busy.value"
           :error="proposals.error.value"
           :stale="proposals.nextStale.value"
+          :opening="proposingOpening"
           @pick="(c) => pickProposal(c, proposals.nextResult.value?.anchor_node_id)"
           @pick-edited="(c, edits) => pickProposal({ ...c, title: edits.title, summary: edits.summary, change: edits.change || undefined }, proposals.nextResult.value?.anchor_node_id)"
           @keep="keepProposal"
@@ -1075,7 +1167,7 @@ onBeforeUnmount(async () => {
           @retry="proposeNext('')"
         />
       </div>
-    <StoryAiBar v-if="state.layer.value === 'work' && !detailOpen && !loading && !state.loadError.value" v-model:collapsed="aiBarCollapsed" :busy="proposals.busyNext.value || state.busy.value || starting" @submit="onAiSubmit" />
+    <StoryAiBar v-if="state.layer.value === 'work' && !detailOpen && !loading && !state.loadError.value" v-model:collapsed="aiBarCollapsed" :busy="proposals.busyNext.value || state.busy.value || starting" :opening="proposingOpening" @submit="onAiSubmit" />
     <!-- 详情 Dock -->
     <StoryNodeDetail
       v-if="detailOpen && detailNode"
@@ -1090,7 +1182,7 @@ onBeforeUnmount(async () => {
       :expansion-stale="proposals.expansionStale.value"
       :busy-expand="proposals.busyExpand.value"
       :show-visual="detailShowVisual"
-      :on-path="detailOnPath"
+      :path-connected="detailOnPath"
       :can-write="detailCanWrite"
       :write-hint="writeHint"
       :busy="state.busy.value"
@@ -1109,6 +1201,8 @@ onBeforeUnmount(async () => {
       :chapter-needs-recheck="!!state.chapterSummary.value?.needs_recheck"
       :draft-dirty="hand.statusOf(detailNode.id) === 'dirty'"
       :progress="cand.progress[detailNode.id] ?? null"
+      :progression="detailProgression"
+      :creating-scope="cand.creatingScope[detailNode.id] ?? null"
       @update:tab="(t) => (detailTab = t)"
       @close="closeDetail"
       @save-fields="saveFields"
@@ -1124,6 +1218,10 @@ onBeforeUnmount(async () => {
       @keep-expansion="keepExpansion"
       @dismiss-expansion="proposals.expansion.value = null"
       @write-with-beats="writeWithBeats"
+      @write-step="writeStep"
+      @write-remaining="writeRemaining"
+      @accept-beat="acceptBeat"
+      @reset-progress="resetBeatProgress"
       @save-beat="saveBeat"
       @add-beat="addBeat"
       @remove-beat="removeBeat"
@@ -1204,10 +1302,13 @@ onBeforeUnmount(async () => {
 .sg-state__tools { display: flex; gap: var(--space-2); }
 @keyframes sg-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
-.sg-start { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-8) var(--space-8) 7rem; }
+.sg-start { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: var(--space-3); padding: var(--space-8) var(--space-8) 7rem; overflow-y: auto; }
 .sg-start__title { margin: 0; font-size: var(--text-3xl); }
 .sg-start__hint { margin: 0; max-width: 560px; text-align: center; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.6; }
-.sg-start__input { width: min(560px, 100%); font: inherit; font-size: var(--text-md); line-height: 1.7; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-card); color: var(--text-primary); resize: vertical; }
+.sg-start__input { width: min(560px, 100%); font: inherit; font-size: var(--text-md); line-height: 1.7; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-card); color: var(--text-primary); }
+/* 念头随内容长高（v-autogrow）：写多长就多高，到上限才内部滚动；手动拖拽会与自动量高打架，resize 必须关掉。
+   flex: none 是硬要求——首屏是 flex 列，不加就会被挤回三行、把长念头裁掉。 */
+.sg-start__input--premise { flex: none; display: block; resize: none; overflow-y: hidden; max-height: min(52vh, 420px); }
 .sg-start__input:focus-visible { outline: 2px solid var(--accent-400); outline-offset: 1px; }
 .sg-start__tools { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
 
@@ -1223,6 +1324,36 @@ onBeforeUnmount(async () => {
 .sg-canvas__world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .sg-proposals-host { position: absolute; left: 50%; transform: translateX(-50%); bottom: 76px; width: min(760px, calc(100% - 32px)); z-index: 12; max-height: 46vh; overflow-y: auto; }
 .sg-view > :deep(.sg-aibar) { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--space-3); width: min(760px, calc(100% - 32px)); z-index: 11; }
+
+/* 念头首屏是「念头 → 建议 → 输入条」的单滚动内容流，绝不用浮层互相遮盖。
+   无建议时 start 继续撑满剩余高度并安全居中；建议出现后按内容自然增高，由根容器滚动。
+   故事地图仍使用上面的浮层，画布的视口与缩放交互不变。 */
+.sg-view--start { overflow-y: auto; }
+.sg-view--start .sg-topbar { position: sticky; top: 0; z-index: 20; flex: none; }
+.sg-view--start .sg-start { flex: 1 0 auto; overflow: visible; padding: var(--space-8) var(--space-8) var(--space-5); }
+.sg-view--start .sg-proposals-host {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  z-index: auto;
+  flex: none;
+  width: min(960px, calc(100% - 32px));
+  max-height: none;
+  margin: 0 auto var(--space-3);
+  overflow: visible;
+  scroll-margin-top: 72px;
+}
+.sg-view--start > :deep(.sg-aibar) {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  z-index: auto;
+  flex: none;
+  width: min(960px, calc(100% - 32px));
+  margin: auto auto var(--space-3);
+}
 
 .sg-canvas__empty { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); margin: 0; padding: 10px 16px; border-radius: var(--radius-md); background: var(--surface-card); color: var(--text-muted); font-size: var(--text-md); border: 1px dashed var(--line); white-space: nowrap; pointer-events: none; }
 .sg-check-host { position: absolute; right: var(--space-4); top: 56px; z-index: 25; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 72px); overflow-y: auto; }

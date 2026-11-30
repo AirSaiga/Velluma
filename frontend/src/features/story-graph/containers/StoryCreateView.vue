@@ -13,6 +13,7 @@ import { storyGraphApi } from '../../../services/api/domain/storyGraph.api'
 import type { TopicIdea } from '../../../services/api/domain/topicResearch.api'
 import { premiseFromTopicIdea, titleFromTopicIdea } from '../engine/topicIdea'
 import { describeGraphError } from '../engine/graph'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 
 const router = useRouter()
 const store = useAppStore()
@@ -88,7 +89,7 @@ function cancel() {
         </div>
       </fieldset>
       <label class="story-create__field">这个故事的念头
-        <textarea v-model="premise" class="story-create__input story-create__input--area" rows="4" maxlength="500" :disabled="submitting" placeholder="例：雨夜，一个已经退休的公交司机再次坐上自己过去的线路。" autofocus />
+        <textarea v-autogrow v-model="premise" class="story-create__input story-create__input--area" rows="4" maxlength="500" :disabled="submitting" placeholder="例：雨夜，一个已经退休的公交司机再次坐上自己过去的线路。" autofocus />
       </label>
       <p v-if="error" class="story-create__error" role="alert">{{ error }}</p>
       <div class="story-create__tools">
@@ -139,7 +140,8 @@ function cancel() {
   color: var(--text-primary);
 }
 .story-create__input:focus-visible { outline: 2px solid var(--accent-400); outline-offset: 1px; }
-.story-create__input--area { resize: vertical; line-height: 1.7; }
+/* 念头随内容长高（v-autogrow），到上限才内部滚动；页面本身已可滚动，resize 交给自动量高 */
+.story-create__input--area { resize: none; line-height: 1.7; overflow-y: hidden; max-height: min(52vh, 420px); }
 .story-create__error { margin: 0; font-size: var(--text-sm); color: var(--warn); }
 .story-create__kinds { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .story-create__kinds button { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-well); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }

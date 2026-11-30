@@ -16,7 +16,7 @@ import { useToast } from '../../../composables/useToast'
 import { useEscStack } from '../../../composables/useEscStack'
 import { useConfirmDialog } from '../../../composables/useConfirmDialog'
 import { formatTime } from '../engine/timeFormat'
-import { vAutogrow } from './autogrow'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 
 const props = defineProps<{ bookId: string; foreshadowId: string; canGoBack?: boolean }>()
 

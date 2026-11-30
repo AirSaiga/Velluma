@@ -72,13 +72,8 @@ export function stripSceneMarkers(html: string | null | undefined): string {
   return (html || '').replace(/<\/?section\b[^>]*>/gi, '')
 }
 
-/** 粘贴净化：容器透明化 + 剥过程性标识（内容保留，不带别人的场景身份） */
-export function stripSceneMarkersForPaste(html: string): string {
-  return (html || '')
-    .replace(/<section\b[^>]*>/gi, '<div>')
-    .replace(/<\/section\s*>/gi, '</div>')
-    .replace(/\sdata-story-node-id\s*=\s*(["'][^"']*["']|[^\s>]+)/gi, '')
-}
+// 粘贴净化（容器透明化 + 剥 data-story-node-id）唯一权威在 TipTap 扩展：
+// extensions/SceneBlock.ts 的 stripSceneMarkersForPasteHtml（transformPastedHTML 消费）。
 
 export function stripTags(html: string | null | undefined): string {
   return (html || '').replace(/<[^>]+>/g, '')

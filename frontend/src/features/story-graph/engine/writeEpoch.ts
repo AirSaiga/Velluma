@@ -62,31 +62,5 @@ export function resetChapterWriteEpochs(): void {
   lastExternalWrite.clear()
 }
 
-/**
- * 稿纸失败保存的重试守卫：失败时记下当时库内正文（baseContent），重试前若该章
- * 已被别处写入（图 apply / 亲笔落稿/ 另一窗口保存），旧载荷不得覆盖新稿。
- * 返回 true = 可以重试；false = 这份重试已被更新的正文取代。
- */
-export function canRetryChapterSave(input: {
-  baseContent: string | null
-  currentContent: string | null
-}): boolean {
-  const base = input.baseContent ?? ''
-  const cur = input.currentContent ?? ''
-  return base === cur
-}
-
-/**
- * 判断一个「失败保存载荷」是否已被更新的正文取代（稿纸重试前调用）。
- * - failed.baseContent 缺失（旧记录形态）→ 放行（保持旧行为）；
- * - 当前正文 ≠ 失败时的库内正文 → 说明有别的写入成功过 → 拒绝重试。
- */
-export function isStaleRetryPayload(
-  failed: { id: string; updates: Record<string, unknown>; baseContent?: string | null } | null,
-  currentContent: string | null,
-): boolean {
-  if (!failed) return false
-  if (!('content_text' in failed.updates)) return false
-  if (failed.baseContent === undefined) return false
-  return !canRetryChapterSave({ baseContent: failed.baseContent, currentContent })
-}
+// 稿纸失败保存的过期判定（baseContent vs 库内正文）唯一权威在
+// chapter-editor/saveFailureText.ts 的 isStaleRetryPayload；本模块只管 Epoch 计数。

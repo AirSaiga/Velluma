@@ -1,12 +1,18 @@
 <script setup lang="ts">
 /**
- * 画布 AI 输入条（presentation）：只服务当前画布的「想下一步 / 自己添加一场」，
- * 不变成与画布脱节的通用聊天窗口。只填不发，发送是明确动作；中文输入法组合态
+ * 画布 AI 输入条（presentation）：只服务当前画布的「想开篇 / 想下一步 / 自己添加一场」，
+ * 尚无已写场景时用开篇口径，不假装已有前情。只填不发，发送是明确动作；中文输入法组合态
  * 不误发（isComposing）。收起后只留一行。
  */
 import { ref } from 'vue'
 
-const props = defineProps<{ busy: boolean; collapsed: boolean; placeholder?: string }>()
+const props = withDefaults(defineProps<{
+  busy: boolean
+  collapsed: boolean
+  /** 尚无已写场景：输入条帮助作者想第一场，而不是假装已有前情 */
+  opening?: boolean
+  placeholder?: string
+}>(), { opening: false })
 const emit = defineEmits<{
   (e: 'submit', text: string, mode: 'ai' | 'own'): void
   (e: 'update:collapsed', v: boolean): void
@@ -34,12 +40,12 @@ function submit() {
 <template>
   <div class="sg-aibar" :class="{ 'sg-aibar--collapsed': collapsed }">
     <div class="sg-aibar__modes" role="radiogroup" aria-label="输入条模式">
-      <button type="button" role="radio" :aria-checked="mode === 'ai'" :class="{ active: mode === 'ai' }" @click="mode = 'ai'">想下一步</button>
+      <button type="button" role="radio" :aria-checked="mode === 'ai'" :class="{ active: mode === 'ai' }" @click="mode = 'ai'">{{ opening ? '想开篇' : '想下一步' }}</button>
       <button type="button" role="radio" :aria-checked="mode === 'own'" :class="{ active: mode === 'own' }" @click="mode = 'own'">自己写一个</button>
     </div>
     <template v-if="collapsed">
       <button type="button" class="sg-aibar__open" @click="emit('update:collapsed', false)">
-        {{ mode === 'ai' ? '下一步想怎样走？可以只写一句。' : '写下这一场的标题和要发生的事…' }}
+        {{ mode === 'ai' ? (opening ? '故事可以怎样开场？可以只写一句。' : '下一步想怎样走？可以只写一句。') : '写下这一场的标题和要发生的事…' }}
       </button>
     </template>
     <template v-else>
@@ -47,13 +53,13 @@ function submit() {
         v-model="text"
         class="sg-aibar__input"
         type="text"
-        :placeholder="mode === 'ai' ? (placeholder ?? '下一步想怎样走？可以只写一句。') : '一场的标题：要发生什么（一句话）'"
-        :aria-label="mode === 'ai' ? '对下一步的要求' : '自己写一场'"
+        :placeholder="mode === 'ai' ? (placeholder ?? (opening ? '故事可以怎样开场？可以只写一句。' : '下一步想怎样走？可以只写一句。')) : '一场的标题：要发生什么（一句话）'"
+        :aria-label="mode === 'ai' ? (opening ? '对开篇的要求' : '对下一步的要求') : '自己写一场'"
         :disabled="busy"
         @keydown="onKey"
       />
       <button type="button" class="btn-primary btn-primary-instrument" :disabled="busy || !text.trim()" @click="submit">
-        {{ mode === 'ai' ? '想下一步' : '添加这一场' }}
+        {{ mode === 'ai' ? (opening ? '想开篇' : '想下一步') : '添加这一场' }}
       </button>
       <button type="button" class="sg-link" title="收起" @click="emit('update:collapsed', true)">收起</button>
     </template>

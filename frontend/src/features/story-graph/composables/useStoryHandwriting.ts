@@ -70,7 +70,9 @@ export function useStoryHandwriting(state: StoryGraphState, api = storyGraphApi,
       clearTimeout(s.timer)
       s.timer = null
     }
-    if (s.status !== 'dirty' && s.status !== 'error') return s.status === 'saved'
+    // 没有未保存内容（从未改过 / 上次已保存）就是成功；保存中 / 冲突仍需作者处理
+    if (s.status === 'idle' || s.status === 'saved') return true
+    if (s.status !== 'dirty' && s.status !== 'error') return false
     if (s.inFlight) return false
     s.inFlight = true
     s.status = 'saving'

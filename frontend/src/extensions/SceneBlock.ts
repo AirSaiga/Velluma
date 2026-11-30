@@ -19,26 +19,6 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
  */
 export const SCENE_BLOCK_NAME = 'sceneBlock'
 
-export interface SceneBlockRef {
-  nodeId: string
-  pos: number
-  nodeSize: number
-}
-
-/** 扫描文档里全部场景块（不缓存位置，免疫编辑漂移） */
-export function findSceneBlocks(doc: { descendants: (fn: (node: any, pos: number) => boolean | void) => void }): SceneBlockRef[] {
-  const out: SceneBlockRef[] = []
-  if (!doc) return out
-  doc.descendants((node: any, pos: number) => {
-    if (node.type.name === SCENE_BLOCK_NAME) {
-      out.push({ nodeId: String(node.attrs.storyNodeId || ''), pos, nodeSize: node.nodeSize })
-      return false
-    }
-    return true
-  })
-  return out
-}
-
 /** 粘贴净化（纯函数）：section → div，剥 data-story-node-id（内容一字不少） */
 export function stripSceneMarkersForPasteHtml(html: string): string {
   return (html || '')

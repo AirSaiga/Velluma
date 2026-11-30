@@ -19,8 +19,7 @@ import { useAppStore } from '../../app/useAppStore'
 import { buildChapterBoard, buildNodeVm, chapterAmbiguities, describeGraphError, nodeMap } from '../engine/graph'
 import { createRequestEpoch, bumpChapterWriteEpoch, chapterEpoch } from '../engine/writeEpoch'
 
-export type CanvasLayer = 'work' | 'scene' | 'read' | 'storyboard'
-export type DetailTab = 'plot' | 'beats' | 'text'
+export type CanvasLayer = 'work' | 'read' | 'storyboard'
 
 export interface StoreLike {
   chapters: Ref<Array<{ id: string; content_text?: string | null; draft_text?: string | null }>>
@@ -60,10 +59,7 @@ export function createStoryGraphState(opts: UseStoryGraphOptions = {}) {
   const error = ref<string | null>(null)
   const notice = ref<string | null>(null)
   const layer = ref<CanvasLayer>('work')
-  const sceneNodeId = ref<string | null>(null)
   const currentNodeId = ref<string | null>(null)
-  const detailOpen = ref(false)
-  const detailTab = ref<DetailTab>('plot')
   const viewDirty = ref(false)
 
   const revision = computed(() => payload.value?.graph.revision ?? 0)
@@ -76,7 +72,6 @@ export function createStoryGraphState(opts: UseStoryGraphOptions = {}) {
     payload.value && currentChapterId.value ? buildChapterBoard(payload.value, currentChapterId.value) : null,
   )
   const frontier = computed(() => board.value?.frontier ?? null)
-  const sceneNode = computed<StoryNode | null>(() => (sceneNodeId.value ? byId.value.get(sceneNodeId.value) ?? null : null))
   const chapterSummary = computed(() => chapters.value.find((c) => c.id === currentChapterId.value) ?? null)
   const isEmpty = computed(() => (payload.value?.nodes.length ?? 0) === 0)
 
@@ -90,7 +85,6 @@ export function createStoryGraphState(opts: UseStoryGraphOptions = {}) {
 
   function setLayer(next: CanvasLayer) {
     layer.value = next
-    if (next !== 'scene') sceneNodeId.value = null
   }
 
   /** 切书/切章：推进纪元，旧现场晚到响应全部丢弃 */
@@ -263,25 +257,14 @@ export function createStoryGraphState(opts: UseStoryGraphOptions = {}) {
     if (id) saveView({ current_node_id: id })
   }
 
-  function openScene(id: string, tab: DetailTab = 'plot') {
-    sceneNodeId.value = id
-    currentNodeId.value = id
-    layer.value = 'scene'
-    detailTab.value = tab
-    detailOpen.value = true
-  }
-
   function backToWork() {
     layer.value = 'work'
-    sceneNodeId.value = null
   }
 
   function setChapter(id: string | null) {
     if (chapterId.value === id) return
     chapterId.value = id
     layer.value = 'work'
-    sceneNodeId.value = null
-    detailOpen.value = false
   }
 
   function clearError() {
@@ -290,10 +273,10 @@ export function createStoryGraphState(opts: UseStoryGraphOptions = {}) {
 
   return {
     bookId, graphId, chapterId, payload, loading, loadError, busy, error, notice,
-    layer, sceneNodeId, currentNodeId, detailOpen, detailTab,
-    revision, premise, chapters, byId, currentChapterId, ambiguity, board, frontier, sceneNode, chapterSummary, isEmpty,
+    layer, currentNodeId,
+    revision, premise, chapters, byId, currentChapterId, ambiguity, board, frontier, chapterSummary, isEmpty,
     nodeVm, setLayer, invalidate, load, reload, ensureGraph, applyChanges, saveView, flushView,
-    selectNode, openScene, backToWork, setChapter, clearError, syncChapterToStore, overrideChapterSync, flushSaves,
+    selectNode, backToWork, setChapter, clearError, syncChapterToStore, overrideChapterSync, flushSaves,
     epoch,
   }
 }

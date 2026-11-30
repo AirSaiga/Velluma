@@ -27,7 +27,7 @@ import {
 import { formatTime } from '../engine/timeFormat'
 import { eventDisplayName } from '../engine/eventTemplates'
 import { eventInvolvesEntity } from '../engine/eventAssociations'
-import { vAutogrow } from './autogrow'
+import { vAutogrow } from '../../../shared/utils/autogrow'
 import type { WorldEntity, WorldEvent, EventType } from '../engine/types'
 
 const props = defineProps<{ bookId: string; entityId: string; canGoBack?: boolean }>()

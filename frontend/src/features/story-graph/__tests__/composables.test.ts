@@ -112,14 +112,14 @@ describe('createStoryGraphState', () => {
     expect(api.saveView).toHaveBeenCalledTimes(1)
     expect(api.applyChanges).not.toHaveBeenCalled()
     expect(st.revision.value).toBe(2)
-    st.openScene('a', 'text')
-    expect(st.layer.value).toBe('scene')
+    st.setLayer('storyboard')
+    expect(st.layer.value).toBe('storyboard')
     st.setChapter('c1')
-    expect(st.layer.value).toBe('scene')
+    expect(st.layer.value).toBe('storyboard')
     st.setChapter('c2')
     expect(st.layer.value).toBe('work')
     st.backToWork()
-    expect(st.sceneNodeId.value).toBeNull()
+    expect(st.layer.value).toBe('work')
   })
 })
 
@@ -193,6 +193,43 @@ describe('useStoryTextCandidate', () => {
     expect(st.payload.value?.candidates[0].status).toBe('applied')
   })
 
+  it('单步 / 剩余范围：创建前上报 scope、等待期间 creatingScope 可见；采纳通知说真实范围', async () => {
+    const store = makeStore()
+    let resolve!: (v: StoryCandidate) => void
+    const stepRow = {
+      id: 'step', node_id: 'a', chapter_id: 'c1', status: 'pending', revision: 1,
+      structure_snapshot: { writing_scope: 'beat', target_beat_ids: ['b1'] },
+    } as unknown as StoryCandidate
+    const remRow = {
+      id: 'rem', node_id: 'a', chapter_id: 'c1', status: 'pending', revision: 1,
+      structure_snapshot: { writing_scope: 'remaining', target_beat_ids: ['b2'] },
+    } as unknown as StoryCandidate
+    const api = {
+      getGraph: vi.fn(async () => payload()), applyChanges: vi.fn(), saveView: vi.fn(),
+      createCandidate: vi.fn(() => new Promise<StoryCandidate>((r) => { resolve = r })),
+      applyCandidate: vi.fn(async () => payload({ candidates: [] })),
+      cancelCandidate: vi.fn(), discardCandidate: vi.fn(), patchCandidate: vi.fn(),
+    }
+    const st = createStoryGraphState({ store, api: api as never, flush: async () => {} })
+    st.syncChapterToStore = vi.fn(async () => '<p>正文</p>')
+    await st.load('b1')
+    const c = useStoryTextCandidate(st, api as never)
+    const creating = c.create(node('a'), { mode: 'write_step', scope: 'beat' })
+    await Promise.resolve(); await Promise.resolve()
+    expect((api.createCandidate as any).mock.calls[0][1]).toMatchObject({ mode: 'write_step' })
+    expect(c.creatingScope.a).toBe('beat')
+    resolve(stepRow)
+    expect((await creating)?.id).toBe('step')
+    expect(c.creatingScope.a).toBeUndefined()
+    expect(await c.apply(stepRow)).toBe(true)
+    expect(c.notice.value).toBe('这一步已收进正文；下一步由你决定')
+    ;(api.createCandidate as any).mockImplementationOnce(async () => remRow)
+    await c.create(node('a'), { mode: 'write_remaining', scope: 'remaining' })
+    expect((api.createCandidate as any).mock.calls[1][1]).toMatchObject({ mode: 'write_remaining' })
+    expect(await c.apply(remRow)).toBe(true)
+    expect(c.notice.value).toBe('剩余草稿已收进正文；请通读后认可这一场')
+  })
+
   it('切章后候选晚到：不写新现场，提示回到那一场；采纳时切现场 → 只同步 store', async () => {
     const store = makeStore()
     let resolve!: (v: StoryCandidate) => void
@@ -248,7 +285,7 @@ describe('useStoryProposals', () => {
       getGraph: vi.fn(async () => payload()),
       applyChanges: vi.fn(async () => payload({ graph: { ...payload().graph, revision: 3 } })),
       saveView: vi.fn(),
-      proposeNextScenes: vi.fn(async () => ({ scope: 'next_scenes', chapter_id: 'c1', anchor_node_id: null, graph_revision: 2, candidates: [{ title: '甲', summary: 'a' }], saved: false })),
+      proposeNextScenes: vi.fn(async () => ({ scope: 'next_scenes', chapter_id: 'c1', anchor_node_id: null, opening: true, graph_revision: 2, candidates: [{ title: '甲', summary: 'a' }], saved: false })),
       proposeSceneExpansion: vi.fn(),
     }
     const st = createStoryGraphState({ store, api: api as never, flush: async () => {} })
@@ -256,6 +293,7 @@ describe('useStoryProposals', () => {
     const p = useStoryProposals(st, api as never)
     const out = await p.proposeNext({ instruction: '更冷一点' })
     expect(out?.candidates[0].title).toBe('甲')
+    expect(out?.opening).toBe(true)
     expect((api.proposeNextScenes as any).mock.calls[0][1].instruction).toBe('更冷一点')
     expect(p.nextStale.value).toBe(false)
     expect(await p.approveCandidate(out!.candidates[0], 'c1')).toBe(true)
@@ -277,10 +315,10 @@ describe('useStoryProposals', () => {
     const p = useStoryProposals(st, api as never)
     const req = p.proposeNext({})
     st.setChapter('c9')
-    resolve({ scope: 'next_scenes', chapter_id: 'c1', anchor_node_id: null, graph_revision: 2, candidates: [], saved: false })
+    resolve({ scope: 'next_scenes', chapter_id: 'c1', anchor_node_id: null, opening: true, graph_revision: 2, candidates: [], saved: false })
     expect(await req).toBeNull()
     expect(p.stale.value).toBe(true)
-    api.proposeNextScenes.mockResolvedValueOnce({ scope: 'next_scenes', chapter_id: 'c9', anchor_node_id: null, graph_revision: 1, candidates: [{ title: 'x', summary: '' }], saved: false })
+    api.proposeNextScenes.mockResolvedValueOnce({ scope: 'next_scenes', chapter_id: 'c9', anchor_node_id: null, opening: false, graph_revision: 1, candidates: [{ title: 'x', summary: '' }], saved: false })
     await p.proposeNext({})
     expect(p.nextStale.value).toBe(true)
   })
@@ -331,5 +369,24 @@ describe('useStoryHandwriting', () => {
     ;(api.applyChanges as any).mockResolvedValueOnce(payload({ results: [{ op: 'set_scene_text', content_hash: 'h10' }] }))
     expect(await h.retryWithMine('a')).toBe(true)
     expect(h.statusOf('a')).toBe('saved')
+  })
+  it('认可前冲刷：从未改过 / 已保存都算成功；保存冲突不得静默通过', async () => {
+    const store = makeStore()
+    const api = {
+      getGraph: vi.fn(async () => payload()),
+      applyChanges: vi.fn(async () => { throw graphError(409, 'content_hash_mismatch', '正文在别处被修改过') }),
+      saveView: vi.fn(),
+      getNodeText: vi.fn(async () => ({ node_id: 'a', status: 'ok', html: '<p>别处</p>', plain: '别处', chars: 2, content_hash: 'h9' })),
+    }
+    const st = createStoryGraphState({ store, api: api as never, flush: async () => {} })
+    st.overrideChapterSync(vi.fn(async () => {}))
+    await st.load('b1')
+    const h = useStoryHandwriting(st, api as never, 100)
+    expect(await h.flush('a')).toBe(true)  // 从未改过：无未保存内容，认可不应被误挡
+    expect((api.applyChanges as any).mock.calls.length).toBe(0)
+    h.edit('a', '<p>我的</p>')
+    expect(await h.flush('a')).toBe(false)  // 保存失败 / 冲突：须作者处理
+    expect(['conflict', 'error']).toContain(h.statusOf('a'))
+    expect(await h.flush('a')).toBe(false)  // 仍不得静默通过
   })
 })

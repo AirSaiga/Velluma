@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { GraphPayload, StoryNode } from '../../../services/api/domain/storyGraph.api'
-import { buildReading, charCount, containsSceneMarkers, parseSceneSegments, plainText, stripSceneMarkers, stripSceneMarkersForPaste, stripTags } from '../engine/sceneBlocks'
+import { buildReading, charCount, containsSceneMarkers, parseSceneSegments, plainText, stripSceneMarkers, stripTags } from '../engine/sceneBlocks'
 import { stripSceneMarkersForPasteHtml } from '../../../extensions/SceneBlock'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -46,9 +46,8 @@ describe('净化与粘贴', () => {
     expect(containsSceneMarkers(html)).toBe(true)
     expect(containsSceneMarkers('<section><p>x</p></section>')).toBe(false)
   })
-  it('粘贴净化：容器变 div、剥标识（engine 与 TipTap 扩展同契约）', () => {
+  it('粘贴净化：容器变 div、剥标识（TipTap 扩展为唯一权威）', () => {
     const html = `<section class="x" data-story-node-id="${A}"><p>一</p></section>`
-    expect(stripSceneMarkersForPaste(html)).toBe('<div><p>一</p></div>')
     expect(stripSceneMarkersForPasteHtml(html)).toBe('<div><p>一</p></div>')
     expect(stripSceneMarkersForPasteHtml(sec(A, 'a') + sec(B, 'b'))).not.toContain('data-story-node-id')
   })
