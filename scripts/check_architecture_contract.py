@@ -32,6 +32,8 @@ FORBIDDEN_PATHS = (
     "backend/world_state_schemas.py",
     "backend/services/prompts/critique_prompts.py",
     "backend/services/prompts/format_prompts.py",
+    # 已归档至 backend/_deprecated/services/prompts/；回到 active 路径属回潮
+    "backend/services/prompts/world_state_prompts.py",
     "frontend/src/services/index.ts",
     "frontend/src/shared/index.ts",
     "frontend/src/shared/utils/index.ts",
@@ -111,8 +113,15 @@ def check_deprecated_imports() -> list[str]:
                     target = ".".join(base + (node.module.split(".") if node.module else []))
                 else:
                     target = node.module or ""
-                if target == "backend._deprecated" or target.startswith(
-                    "backend._deprecated."
+                # from backend import _deprecated / from backend import _deprecated.x
+                imported_deprecated = target == "backend" and any(
+                    alias.name == "_deprecated" or alias.name.startswith("_deprecated.")
+                    for alias in node.names
+                )
+                if (
+                    target == "backend._deprecated"
+                    or target.startswith("backend._deprecated.")
+                    or imported_deprecated
                 ):
                     errors.append(
                         f"{_rel(path)}:{node.lineno}: from {target} import ..."
@@ -228,7 +237,8 @@ def check_presentation_imports() -> list[str]:
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
             text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-            text = re.sub(r"//[^\n]*", "", text)
+            # 只剥离开头/空白后的行注释；裸 //[^\n]* 会把字符串里的 http:// 误当注释
+            text = re.sub(r"(?m)(?<!:)//[^\n]*", "", text)
             for match in _IMPORT_SPEC_RE.finditer(text):
                 specifier = match.group(1).replace("\\", "/")
                 if "services/api/transport" in specifier or "services/api/stream" in specifier:

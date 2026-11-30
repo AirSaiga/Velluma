@@ -30,7 +30,8 @@ describe('编年长时间轴（事件节点式时间长河）静态契约', () =
     // 并排两枚各绑一个方向：紧凑=收起、编年=展开，带 aria-pressed
     expect(timeline).toMatch(/class="wt-seg-btn"\s+:class="\{ active: !expanded \}"\s+:aria-pressed="!expanded"[\s\S]{0,160}@click="expanded = false"\s*>紧凑</)
     expect(timeline).toMatch(/class="wt-seg-btn"\s+:class="\{ active: expanded \}"\s+:aria-pressed="expanded"[\s\S]{0,200}@click="expanded = true"\s*>编年</)
-    expect(timeline).toContain('.wt-seg {\n  grid-area: expand;')
+    // 行尾无关：CI checkout 为 LF、Windows 工作区为 CRLF，不能用硬编码 \n 的 toContain
+    expect(timeline).toMatch(/\.wt-seg \{\s+grid-area: expand;/)
   })
 
   it('事件标签层存在：eventLabels 派生 + 点击与事件点同走 onDotClick', () => {

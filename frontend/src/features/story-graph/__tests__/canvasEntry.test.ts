@@ -108,7 +108,8 @@ describe('故事画布入口契约', () => {
     expect(d).not.toContain('sg-detail__tabs')
     expect(d).not.toContain('role="tablist" aria-label="当前场工作区步骤"')
     // 卡片「展开」定位到中央步骤导轨；分镜深链仍打开画面参考
-    expect(v).toContain("function expandScene(n: StoryNode) {\n  openDetail(n.id, 'beats')\n}")
+    // 行尾无关：CI checkout 为 LF、Windows 工作区为 CRLF
+    expect(v).toMatch(/function expandScene\(n: StoryNode\) \{\s+openDetail\(n\.id, 'beats'\)\s+\}/)
     expect(v).toContain("@write-with-beats=\"writeWithBeats\"")
     expect(v).toContain("@save-beat=\"saveBeat\"")
     expect(v).toContain("@update-expansion-beat=\"updateExpansionBeat\"")
